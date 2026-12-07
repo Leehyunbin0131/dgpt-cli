@@ -275,7 +275,7 @@ function Install-Dgpt {
 		if (Test-Path -LiteralPath $target) {
 			$backupDir = "$target.old.$suffix"
 			try {
-				Move-Item -LiteralPath $target -Destination $backupDir
+				[System.IO.Directory]::Move($target, $backupDir)
 			} catch {
 				$backupDir = $null
 				throw "Could not replace $target because it is in use. Close every running dgpt and run the installer again. ($($_.Exception.Message))"
@@ -283,11 +283,11 @@ function Install-Dgpt {
 		}
 
 		try {
-			Move-Item -LiteralPath $stageDir -Destination $target
+			[System.IO.Directory]::Move($stageDir, $target)
 		} catch {
 			$reason = $_.Exception.Message
 			if ($backupDir -and -not (Test-Path -LiteralPath $target)) {
-				Move-Item -LiteralPath $backupDir -Destination $target
+				[System.IO.Directory]::Move($backupDir, $target)
 				$backupDir = $null
 			}
 			throw "Could not move the new release into $target. The previous install was kept. Close every running dgpt and run the installer again. ($reason)"
@@ -322,7 +322,7 @@ function Install-Dgpt {
 		# An interrupted swap leaves the previous install in the backup directory.
 		if ($backupDir -and (Test-Path -LiteralPath $backupDir) -and -not (Test-Path -LiteralPath $target)) {
 			try {
-				Move-Item -LiteralPath $backupDir -Destination $target
+				[System.IO.Directory]::Move($backupDir, $target)
 			} catch {
 				Write-Warning "Could not restore the previous install from ${backupDir}: $($_.Exception.Message)"
 			}

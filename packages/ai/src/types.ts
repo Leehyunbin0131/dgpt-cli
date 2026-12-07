@@ -103,6 +103,7 @@ export type KnownProvider =
 	| "typesafe"
 	| "nvidia"
 	| "deepseek"
+	| "dgpt"
 	| "github-copilot"
 	| "xai"
 	| "groq"

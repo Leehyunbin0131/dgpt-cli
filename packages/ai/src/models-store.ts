@@ -12,6 +12,11 @@ export interface ModelsStoreEntry {
 	 * (quotes included) and echoed back as If-None-Match.
 	 */
 	etag?: string;
+	/**
+	 * Opaque provider-defined identity of what the snapshot was fetched for, e.g. a fingerprint of the
+	 * endpoint and account. A provider restores only a snapshot whose scope matches its current one.
+	 */
+	scope?: string;
 }
 
 export interface ModelsStoreOperationOptions {

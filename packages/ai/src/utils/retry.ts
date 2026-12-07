@@ -322,6 +322,14 @@ export async function retryAssistantCall(
 export function isRetryableAssistantError(message: AssistantMessage): boolean {
 	if (message.stopReason !== "error" || !message.errorMessage) return false;
 	const errorMessage = message.errorMessage;
-	if (NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN.test(errorMessage)) return false;
+	if (isProviderLimitError(errorMessage)) return false;
 	return RETRYABLE_PROVIDER_ERROR_PATTERN.test(errorMessage);
+}
+
+/**
+ * Whether error text reports an exhausted quota, budget, billing or subscription limit. Such an error
+ * is never retried, also when it comes with a retryable status such as 429.
+ */
+export function isProviderLimitError(errorMessage: string): boolean {
+	return NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN.test(errorMessage);
 }

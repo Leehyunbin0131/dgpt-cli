@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added the built-in `dgpt` provider (`dgptProvider`) for the Daegu University D:GPT API Gateway (`https://gpt-gw.daegu.ac.kr`), including a 21-model static catalog (13 GPT, 8 Claude), per-family base URL routing, automatic GPT image fallback from `/v1/responses` to `/v1/chat/completions` with gateway payload sanitization, scoped `GET /v1/models` synchronization (preserving text-only baseline Claude models when `/v1/models` is OpenAI-only), and gateway error formatting (preserving structured upstream 5xx details)
+
 ## [1.8.0] - 2026-12-03
 
 ### Breaking Changes

@@ -45,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/instal
 Windows(PowerShell 5.1+ / PowerShell 7+, x64/arm64):
 
 ```powershell
-powershell -c "irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 | iex"
+irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 | iex
 ```
 
 설치 스크립트는 GitHub Releases에서 현재 OS·아키텍처용 바이너리를 내려받아 `SHA256SUMS`로 무결성을 검증한 뒤 설치하고 `PATH`를 설정합니다(macOS/Linux: `~/.local/share/dgpt` 및 `~/.local/bin/dgpt`, Windows: `%LOCALAPPDATA%\dgpt`). 특정 버전 설치(`DGPT_VERSION=v1.8.0`)나 `PATH` 수정 생략(`DGPT_NO_MODIFY_PATH=1`)도 지원합니다.

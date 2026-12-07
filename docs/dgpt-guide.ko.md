@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/instal
 Windows(PowerShell 5.1+ / PowerShell 7+):
 
 ```powershell
-powershell -c "irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 | iex"
+irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 | iex
 ```
 
 - **무결성 검증 및 안전 교체**: GitHub Releases의 `SHA256SUMS`로 아카이브 해시를 검증한 뒤 교체하며, 실패 시 이전 설치와 런처를 자동으로 복구합니다.

@@ -156,7 +156,10 @@ function Add-DgptToPath {
 			}
 			$key.SetValue('Path', $newPath, $kind)
 			Send-DgptEnvironmentChange
+			$escapedDir = $Directory.Replace("'", "''")
 			Write-Host "Added $Directory to your user PATH. New terminals will pick it up."
+			Write-Host 'If you ran this via "powershell -c", refresh PATH in your current PowerShell window with:'
+			Write-Host "  `$env:PATH = '$escapedDir;' + `$env:PATH"
 		}
 	} finally {
 		$key.Close()

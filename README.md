@@ -32,8 +32,6 @@ D:GPT CLI(`dgpt`)는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu
 
 ## 설치 가이드 (PDF)
 
-D:GPT 포털의 API 키 발급부터 Windows·macOS·Linux 원라인 설치, API 키 등록(`dgpt auth login dgpt`), 첫 실행까지의 전체 과정을 실제 화면 캡처로 정리한 문서입니다.
-
 - [D:GPT CLI 빠른 시작 가이드 (PDF)](docs/dgpt-quickstart.ko.pdf)
 
 ## 시작하기

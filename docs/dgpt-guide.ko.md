@@ -25,15 +25,35 @@
 
 ### 요구 사항
 
-- Node.js 22.19 이상 (검증 환경: Node.js 24.x, npm 11.x)
 - D:GPT 웹 포털의 **API키발급** 메뉴에서 발급한 개인 API 키(`sk-dgpt-...`)
+- **원라인 바이너리 설치**: 별도 런타임 불필요 (지원 플랫폼: macOS arm64/x64, Linux glibc x64/arm64, Windows x64/arm64)
+- **소스 빌드**: Node.js 22.19 이상 (검증 환경: Node.js 24.x, npm 11.x)
+
+### 원라인 설치 (권장)
+
+macOS 및 Linux(glibc):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.sh | sh
+```
+
+Windows(PowerShell 5.1+ / PowerShell 7+):
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 | iex"
+```
+
+- **무결성 검증 및 안전 교체**: GitHub Releases의 `SHA256SUMS`로 아카이브 해시를 검증한 뒤 교체하며, 실패 시 이전 설치와 런처를 자동으로 복구합니다.
+- **기본 설치 경로**: macOS/Linux는 `~/.local/share/dgpt` 및 런처 `~/.local/bin/dgpt`, Windows는 `%LOCALAPPDATA%\dgpt`입니다.
+- **설치 옵션(환경 변수)**: `DGPT_VERSION`(기본 `latest`, 예: `v1.8.0`), `DGPT_INSTALL_DIR`, `DGPT_BIN_DIR`(Unix 전용), `DGPT_NO_MODIFY_PATH=1`(셸 프로파일/사용자 `PATH` 미변경).
+- musl 기반 Linux(Alpine 등)는 사전 빌드 바이너리가 glibc를 요구하므로 아래 소스 빌드를 사용합니다.
 
 ### 소스 빌드 및 실행
 
 ```bash
 git clone https://github.com/Leehyunbin0131/dgpt-cli.git
 cd dgpt-cli
-npm ci
+npm ci --ignore-scripts
 npm run hydrate:model-data
 npm run build:offline
 ```

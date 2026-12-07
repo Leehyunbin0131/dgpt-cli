@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="#시작하기"><img alt="Node.js 22.19 이상" src="https://img.shields.io/badge/node-%3E%3D22.19-339933?style=flat-square&logo=nodedotjs&logoColor=white" /></a>
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-4F9ED4?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="Blue Oak Model License 1.0.0" src="https://img.shields.io/badge/license-BlueOak--1.0.0-4F9ED4?style=flat-square" /></a>
 </p>
 
 > [!NOTE]
@@ -197,7 +197,11 @@ npm --prefix packages/coding-agent run build:binary
 
 ## 라이선스
 
-MIT — 자세한 내용은 [LICENSE](LICENSE)를 참고하시기 바랍니다. 원 프로젝트인 [earendil-works/pi](https://github.com/earendil-works/pi)의 저작권 고지를 유지합니다.
+본 프로젝트는 [earendil-works/pi](https://github.com/earendil-works/pi)(MIT License)를 포크해 제작했습니다.
+
+- **본 저장소의 추가·수정 코드 및 배포**: [Blue Oak Model License 1.0.0](LICENSE)(`BlueOak-1.0.0`)
+- **원 프로젝트(Pi) 코드**: [MIT License](LICENSE-MIT)(`Copyright (c) 2026 Earendil Inc.` 저작권 고지 보존)
+- **PR 기여**: 본 저장소에 제출되는 코드 기여는 Blue Oak Model License 1.0.0으로 라이선스하는 데 동의한 것으로 간주합니다.
 
 <p align="center">
   기반 프로젝트: <a href="https://github.com/earendil-works/pi">earendil-works/pi</a> · <a href="docs/dgpt-quickstart.ko.pdf">빠른 시작 가이드 (PDF)</a> · <a href="docs/dgpt-guide.ko.md">사용자 및 아키텍처 가이드</a>

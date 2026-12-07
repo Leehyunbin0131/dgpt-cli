@@ -102,7 +102,7 @@
 		"api"
 	],
 	"author": "Mario Zechner",
-	"license": "MIT",
+	"license": "(MIT AND BlueOak-1.0.0)",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/earendil-works/pi.git",

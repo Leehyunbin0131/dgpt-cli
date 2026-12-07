@@ -1,6 +1,7 @@
 {
 	"name": "pi-monorepo",
 	"private": true,
+	"license": "(MIT AND BlueOak-1.0.0)",
 	"type": "module",
 	"workspaces": [
 		"packages/*",

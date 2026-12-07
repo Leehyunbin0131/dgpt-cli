@@ -30,9 +30,15 @@ D:GPT CLI(`dgpt`)는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu
 
 > 연결된 `packages/coding-agent/docs/` 문서는 원 프로젝트(Pi)의 영문 문서입니다. 해당 문서 예시의 `pi` 명령과 `~/.pi/agent` 경로는 각각 `dgpt`와 `~/.dgpt/agent`로 치환하여 적용합니다.
 
+## 설치 가이드 (PDF)
+
+D:GPT 포털의 API 키 발급부터 Windows·macOS·Linux 원라인 설치, API 키 등록(`dgpt auth login dgpt`), 첫 실행까지의 전체 과정을 실제 화면 캡처로 정리한 문서입니다.
+
+- [D:GPT CLI 빠른 시작 가이드 (PDF)](docs/dgpt-quickstart.ko.pdf)
+
 ## 시작하기
 
-사전 빌드된 단일 실행 바이너리는 Node.js 설치 없이 바로 사용할 수 있으며, D:GPT 웹 화면의 **API키발급** 메뉴에서 발급한 개인 API 키(`sk-dgpt-...`)만 준비하면 됩니다.
+사전 빌드된 단일 실행 바이너리는 Node.js 설치 없이 바로 사용할 수 있으며, D:GPT 포털의 **API키관리** 메뉴에서 발급한 개인 API 키만 준비하면 됩니다.
 
 ### 1. 설치
 
@@ -196,5 +202,5 @@ npm --prefix packages/coding-agent run build:binary
 MIT — 자세한 내용은 [LICENSE](LICENSE)를 참고하시기 바랍니다. 원 프로젝트인 [earendil-works/pi](https://github.com/earendil-works/pi)의 저작권 고지를 유지합니다.
 
 <p align="center">
-  기반 프로젝트: <a href="https://github.com/earendil-works/pi">earendil-works/pi</a> · <a href="docs/dgpt-guide.ko.md">사용자 및 아키텍처 가이드</a>
+  기반 프로젝트: <a href="https://github.com/earendil-works/pi">earendil-works/pi</a> · <a href="docs/dgpt-quickstart.ko.pdf">빠른 시작 가이드 (PDF)</a> · <a href="docs/dgpt-guide.ko.md">사용자 및 아키텍처 가이드</a>
 </p>

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Config from "../src/config.ts";
 
 const childProcessMocks = vi.hoisted(() => ({
 	spawn: vi.fn(),
@@ -11,6 +12,19 @@ const childProcessMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("node:child_process", () => childProcessMocks);
+
+// The dgpt distribution turns upstream pi services off (piConfig.upstreamServices). These tests switch them on
+// to keep covering the upstream paths, and off again to cover the disabled ones.
+const upstreamServices = vi.hoisted(() => ({ enabled: true }));
+vi.mock("../src/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof Config>();
+	return {
+		...actual,
+		get UPSTREAM_SERVICES_ENABLED() {
+			return upstreamServices.enabled;
+		},
+	};
+});
 
 import { shareSession } from "../src/modes/interactive/session-share.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -25,7 +39,10 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 describe("shareSession", () => {
 	beforeAll(() => initTheme("dark"));
-	beforeEach(() => vi.clearAllMocks());
+	beforeEach(() => {
+		vi.clearAllMocks();
+		upstreamServices.enabled = true;
+	});
 
 	it("keeps concurrent session exports isolated", async () => {
 		const uploads: string[] = [];
@@ -132,6 +149,44 @@ describe("shareSession", () => {
 			expect.any(String),
 		]);
 		expect(statuses[0]).toContain("https://pi.dev/session/#forced-gist");
+	});
+
+	it("links only the gist when upstream services are disabled", async () => {
+		upstreamServices.enabled = false;
+		childProcessMocks.spawn.mockImplementation(() => {
+			const child = Object.assign(new EventEmitter(), {
+				stdout: new PassThrough(),
+				stderr: new PassThrough(),
+				kill: vi.fn(),
+			});
+			queueMicrotask(() => {
+				child.stdout.end("https://gist.github.com/test/gist-only\n");
+				child.stderr.end();
+				child.emit("close", 0);
+			});
+			return child;
+		});
+		const statuses: string[] = [];
+
+		await shareSession({
+			session: {
+				sessionManager: { getSessionId: () => "gist", getCwd: () => "/tmp", getBranch: () => [] },
+				state: { systemPrompt: "", tools: [] },
+				settingsManager: { getSessionShareDestination: () => "gist" },
+				modelRuntime: { getProvider: vi.fn() },
+				exportToHtml: async (filePath: string) => writeFileSync(filePath, "html"),
+			},
+			ui: { setFocus() {}, requestRender() {} },
+			editorContainer: { clear() {}, addChild() {} },
+			editor: {},
+			showStatus: (message: string) => statuses.push(message),
+			showError: vi.fn(),
+		} as never);
+
+		expect(statuses).toHaveLength(1);
+		expect(statuses[0]).toContain("https://gist.github.com/test/gist-only");
+		expect(statuses[0]).not.toContain("pi.dev");
+		expect(statuses[0]).not.toContain("Share URL");
 	});
 
 	// #10585: /share runs from the editor's submit handler, so a full or unwritable temp dir must not throw.

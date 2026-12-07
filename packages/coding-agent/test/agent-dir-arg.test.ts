@@ -132,7 +132,12 @@ describe("--agent-dir at startup", () => {
 			}),
 		);
 
-		const { stdout, stderr } = await runNode(cliPath, ["--list-models", "agent-dir", "--agent-dir", "agent"], dir);
+		// models.json providers are outside the default D:GPT-only provider scope.
+		const { stdout, stderr } = await runNode(
+			cliPath,
+			["--all-providers", "--list-models", "agent-dir", "--agent-dir", "agent"],
+			dir,
+		);
 
 		expect(stderr).toBe("");
 		expect(stdout).toContain("agent-dir-model");

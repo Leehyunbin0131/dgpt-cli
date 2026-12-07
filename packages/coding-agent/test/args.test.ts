@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
-import { normalizeSessionName, parseArgs } from "../src/cli/args.ts";
+import { stripVTControlCharacters } from "node:util";
+import { describe, expect, test, vi } from "vitest";
+import { type HelpOptions, normalizeSessionName, parseArgs, printHelp, takeAllProvidersArg } from "../src/cli/args.ts";
 
 describe("parseArgs", () => {
 	describe("--version flag", () => {
@@ -18,6 +19,64 @@ describe("parseArgs", () => {
 			expect(result.version).toBe(true);
 			expect(result.help).toBe(true);
 			expect(result.messages).toContain("some message");
+		});
+	});
+
+	describe("--all-providers flag", () => {
+		test("parses --all-providers as a boolean flag", () => {
+			const result = parseArgs(["--all-providers"]);
+			expect(result.allProviders).toBe(true);
+			expect(result.unknownFlags.size).toBe(0);
+		});
+
+		test("does not take the next argument as its value", () => {
+			const result = parseArgs(["--all-providers", "hello"]);
+			expect(result.allProviders).toBe(true);
+			expect(result.messages).toEqual(["hello"]);
+			expect(result.unknownFlags.size).toBe(0);
+		});
+
+		test("is unset by default", () => {
+			expect(parseArgs(["hello"]).allProviders).toBeUndefined();
+		});
+	});
+
+	describe("help output", () => {
+		function helpText(options?: HelpOptions): string {
+			const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+			try {
+				printHelp(undefined, options);
+				return stripVTControlCharacters(logSpy.mock.calls.map(([message]) => String(message)).join("\n"));
+			} finally {
+				logSpy.mockRestore();
+			}
+		}
+
+		test("describes dgpt and its attribution", () => {
+			const help = helpText();
+			expect(help.split("\n")[0]).toBe("dgpt - Unofficial CLI for Daegu University D:GPT API Gateway");
+			expect(help).toContain("Based on earendil-works/pi (MIT License)");
+			expect(help).toContain(
+				"--all-providers                Enable built-in third-party providers in addition to D:GPT",
+			);
+		});
+
+		test("lists only the D:GPT environment variables by default", () => {
+			const help = helpText();
+			expect(help).toContain("DGPT_API_KEY");
+			expect(help).toContain("DGPT_API_BASE_URL");
+			expect(help).toContain("DGPT_CODING_AGENT_DIR");
+			expect(help).toContain("~/.dgpt/agent");
+			expect(help).not.toContain("ANTHROPIC_API_KEY");
+			expect(help).not.toContain("OPENAI_API_KEY");
+			expect(help).not.toContain("pi.dev");
+		});
+
+		test("lists third-party provider environment variables with --all-providers", () => {
+			const help = helpText({ allProviders: true });
+			expect(help).toContain("DGPT_API_KEY");
+			expect(help).toContain("ANTHROPIC_API_KEY");
+			expect(help).toContain("OPENAI_API_KEY");
 		});
 	});
 
@@ -571,6 +630,14 @@ describe("parseArgs", () => {
 });
 
 describe("parseArgs resumeFlags", () => {
+	test("keeps --all-providers, so the resumed session sees the same providers", () => {
+		const result = parseArgs(["--all-providers", "--model", "openai/gpt-5"]);
+		expect(result.resumeFlags).toEqual(["--all-providers"]);
+		expect(parseArgs(["--model", "openai/gpt-5"]).resumeFlags).toEqual([]);
+		// The value of another option, not the flag.
+		expect(parseArgs(["--model", "--all-providers"]).resumeFlags).toEqual([]);
+	});
+
 	test("records restriction and resource flags as typed, in order, with their values", () => {
 		const result = parseArgs([
 			"-t",
@@ -624,5 +691,98 @@ describe("parseArgs resumeFlags", () => {
 		]);
 
 		expect(result.resumeFlags).toEqual(["--tools", "read"]);
+	});
+});
+
+describe("takeAllProvidersArg", () => {
+	test("takes the flag out wherever it stands before `--`", () => {
+		expect(takeAllProvidersArg(["--all-providers", "auth", "login", "openai"])).toEqual({
+			args: ["auth", "login", "openai"],
+			allProviders: true,
+		});
+		expect(takeAllProvidersArg(["auth", "login", "--all-providers", "openai"])).toEqual({
+			args: ["auth", "login", "openai"],
+			allProviders: true,
+		});
+		expect(takeAllProvidersArg(["-p", "--all-providers", "--all-providers", "hi"])).toEqual({
+			args: ["-p", "hi"],
+			allProviders: true,
+		});
+	});
+
+	test("leaves the arguments alone without the flag", () => {
+		expect(takeAllProvidersArg(["--model", "dgpt/gpt-6-sol", "hello"])).toEqual({
+			args: ["--model", "dgpt/gpt-6-sol", "hello"],
+			allProviders: false,
+		});
+	});
+
+	test("leaves it in place as the value of another option", () => {
+		for (const option of ["--system-prompt", "--append-system-prompt", "--model", "--session", "--name", "-e"]) {
+			expect(takeAllProvidersArg([option, "--all-providers"])).toEqual({
+				args: [option, "--all-providers"],
+				allProviders: false,
+			});
+		}
+		expect(takeAllProvidersArg(["--system-prompt", "--all-providers", "--all-providers"])).toEqual({
+			args: ["--system-prompt", "--all-providers"],
+			allProviders: true,
+		});
+	});
+
+	// Review finding #5: the top-level `--api-key <key>` is a plain flag of `auth login`.
+	test("takes it after the `--api-key` flag of `auth login`", () => {
+		expect(takeAllProvidersArg(["auth", "login", "openai", "--api-key", "--all-providers"])).toEqual({
+			args: ["auth", "login", "openai", "--api-key"],
+			allProviders: true,
+		});
+		expect(
+			takeAllProvidersArg(["--all-providers", "auth", "login", "openai", "--api-key", "--all-providers"]),
+		).toEqual({ args: ["auth", "login", "openai", "--api-key"], allProviders: true });
+	});
+
+	test("takes it after the `--models` flag of `update`", () => {
+		expect(takeAllProvidersArg(["update", "--models", "--all-providers"])).toEqual({
+			args: ["update", "--models"],
+			allProviders: true,
+		});
+	});
+
+	test("leaves it in place as the value of the top-level `--api-key` and `--models`", () => {
+		for (const option of ["--api-key", "--models"]) {
+			expect(takeAllProvidersArg([option, "--all-providers"])).toEqual({
+				args: [option, "--all-providers"],
+				allProviders: false,
+			});
+			expect(takeAllProvidersArg(["-p", option, "--all-providers", "auth"])).toEqual({
+				args: ["-p", option, "--all-providers", "auth"],
+				allProviders: false,
+			});
+		}
+		// Options of the other auth commands keep their values.
+		expect(takeAllProvidersArg(["auth", "check", "--provider", "--all-providers"])).toEqual({
+			args: ["auth", "check", "--provider", "--all-providers"],
+			allProviders: false,
+		});
+	});
+
+	test("leaves it in place after `--`, where it is a message", () => {
+		expect(takeAllProvidersArg(["-p", "--", "--all-providers"])).toEqual({
+			args: ["-p", "--", "--all-providers"],
+			allProviders: false,
+		});
+	});
+
+	test("handles Object.prototype property names as positional prompts without crashing", () => {
+		for (const word of ["constructor", "toString", "__proto__"]) {
+			expect(takeAllProvidersArg([word])).toEqual({
+				args: [word],
+				allProviders: false,
+			});
+			expect(takeAllProvidersArg([word, "--all-providers"])).toEqual({
+				args: [word],
+				allProviders: true,
+			});
+		}
 	});
 });

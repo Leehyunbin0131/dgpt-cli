@@ -65,6 +65,7 @@ import {
 	getAuthPath,
 	getDebugLogPath,
 	getDocsPath,
+	UPSTREAM_SERVICES_ENABLED,
 	usesDefaultAgentDir,
 	VERSION,
 } from "../../config.ts";
@@ -107,6 +108,7 @@ import { createCompactionSummaryMessage, createCustomMessage } from "../../core/
 import {
 	defaultModelPerProvider,
 	findExactModelReferenceMatch,
+	pickDefaultDgptModel,
 	resolveModelScopeFromModels,
 } from "../../core/model-resolver.ts";
 import { CredentialSynchronizationError } from "../../core/model-runtime.ts";
@@ -222,6 +224,9 @@ import { InteractiveThemeController } from "./theme/theme-controller.ts";
 import { createInteractiveTui, createInteractiveTuiReference } from "./tui-renderer.ts";
 
 export { createInteractiveTui, createInteractiveTuiReference } from "./tui-renderer.ts";
+
+/** Tracks latest login refresh per InteractiveMode instance and provider so superseded logins cannot clobber state. */
+const providerAuthGenerations = new WeakMap<object, Map<string, number>>();
 
 /** Interface for components that can be expanded/collapsed */
 interface Expandable {
@@ -351,6 +356,20 @@ const ANTHROPIC_SUBSCRIPTION_AUTH_WARNING =
 function isAnthropicSubscriptionAuthKey(apiKey: string | undefined): boolean {
 	return typeof apiKey === "string" && apiKey.startsWith("sk-ant-oat");
 }
+
+/** The model of a session without a selected model, as the agent starts with: sending a message asks to log in. */
+const NO_SELECTED_MODEL: Model<any> = {
+	id: "unknown",
+	name: "unknown",
+	api: "unknown",
+	provider: "unknown",
+	baseUrl: "",
+	reasoning: false,
+	input: [],
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	contextWindow: 0,
+	maxTokens: 0,
+};
 
 function isUnknownModel(model: Model<any> | undefined): boolean {
 	return !!model && model.provider === "unknown" && model.id === "unknown" && model.api === "unknown";
@@ -1179,7 +1198,8 @@ export class InteractiveMode {
 			const withLogo = (hints: string) => {
 				if (!showLogo) return `${piWordmark()} ${theme.fg("dim", `v${this.version}`)}\n${hints}`;
 				const [top, bottom] = piLogoLines();
-				return `${top} ${theme.fg("dim", `v${this.version}`)}\n${bottom} ${hints}`;
+				const title = APP_NAME === "pi" ? "" : `${piWordmark()} `;
+				return `${top} ${title}${theme.fg("dim", `v${this.version}`)}\n${bottom} ${hints}`;
 			};
 
 			// Build startup instructions using keybinding hint helpers
@@ -1224,7 +1244,10 @@ export class InteractiveMode {
 					`Press ${keyText("app.tools.expand")} to show full startup help${showDetails ? " and loaded resources" : ""}.`,
 				);
 			const onboarding = () =>
-				theme.fg("dim", `Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.`);
+				theme.fg(
+					"dim",
+					`${APP_TITLE} can explain its own features and look up its docs. Ask it how to use or extend ${APP_TITLE}.`,
+				);
 			const header = new BuiltInHeader(
 				() => `${withLogo(compactInstructions())}\n${compactOnboarding()}\n\n${onboarding()}`,
 				() => `${withLogo(expandedInstructions())}\n\n${onboarding()}`,
@@ -1232,7 +1255,8 @@ export class InteractiveMode {
 				1,
 				0,
 			);
-			if (showLogo) header.onLogoClick = (column, row) => playPiLogo3d(this.renderer, column, row);
+			if (showLogo && APP_NAME === "pi")
+				header.onLogoClick = (column, row) => playPiLogo3d(this.renderer, column, row);
 			this.builtInHeader = header;
 
 			// Setup UI layout
@@ -1320,12 +1344,14 @@ export class InteractiveMode {
 				.finally(() => clearTimeout(timeout));
 		}
 
-		// Start version check asynchronously
-		checkForNewPiVersion(this.version).then((newRelease) => {
-			if (newRelease) {
-				this.showNewVersionNotification(newRelease);
-			}
-		});
+		// Start version check asynchronously. The check asks pi.dev, an upstream service.
+		if (UPSTREAM_SERVICES_ENABLED) {
+			checkForNewPiVersion(this.version).then((newRelease) => {
+				if (newRelease) {
+					this.showNewVersionNotification(newRelease);
+				}
+			});
+		}
 
 		// Start package update check asynchronously
 		this.checkForPackageUpdates()
@@ -4961,6 +4987,8 @@ export class InteractiveMode {
 	}
 
 	showNewVersionNotification(release: LatestPiRelease): void {
+		// The notice names upstream pi's releases and changelog.
+		if (!UPSTREAM_SERVICES_ENABLED) return;
 		const updateInstruction = () =>
 			theme.fg("muted", `New version ${release.version} is available. Run `) +
 			theme.fg("accent", `${APP_NAME} update`);
@@ -6423,14 +6451,28 @@ export class InteractiveMode {
 		const session = this.session;
 		// Matches LLAMA_PROVIDER_ID from extensions/llama/provider.ts; kept inline to avoid coupling interactive mode to the built-in extension.
 		const isLlamaCpp = providerId === "llama.cpp";
+		// The D:GPT gateway lists the models of the key (GET /v1/models): choose among them after the refresh.
+		const isDgpt = providerId === "dgpt";
 		// Dynamic catalogs may be empty until the first authenticated network refresh.
 		const deferSelection =
 			isUnknownModel(previousModel) &&
 			(isLlamaCpp ||
+				isDgpt ||
 				(hasDefaultModelProvider(providerId) &&
 					!session.modelRuntime
 						.getAvailableSnapshot()
 						.some((model) => model.provider === providerId && model.id === defaultModelPerProvider[providerId])));
+		const syncScopedDgptModels = (dgptModels: readonly Model<any>[]) => {
+			if (!session.scopedModels.some((entry) => entry.model.provider === "dgpt")) return;
+			const dgptById = new Map(dgptModels.map((model) => [model.id, model]));
+			session.setScopedModels(
+				session.scopedModels.flatMap((entry) => {
+					if (entry.model.provider !== "dgpt") return [entry];
+					const refreshed = dgptById.get(entry.model.id);
+					return refreshed ? [{ ...entry, model: refreshed }] : [];
+				}),
+			);
+		};
 		const finishAuthentication = async () => {
 			let selectedModel: Model<any> | undefined;
 			let selectionStatus: string | undefined;
@@ -6438,6 +6480,7 @@ export class InteractiveMode {
 			if (isUnknownModel(previousModel)) {
 				const availableModels = this.session.modelRuntime.getAvailableSnapshot();
 				const providerModels = availableModels.filter((model) => model.provider === providerId);
+				if (isDgpt) syncScopedDgptModels(providerModels);
 				if (isLlamaCpp) {
 					const guidance = llamaCppPostLoginGuidance(actionLabel, providerModels.length);
 					selectionStatus = guidance.status;
@@ -6449,9 +6492,10 @@ export class InteractiveMode {
 				} else {
 					const defaultModelId = defaultModelPerProvider[providerId];
 					// Radius catalogs vary by account; prefer balanced, then use catalog order.
-					selectedModel =
-						providerModels.find((model) => model.id === defaultModelId) ??
-						(providerId === "radius" ? providerModels[0] : undefined);
+					selectedModel = isDgpt
+						? pickDefaultDgptModel(providerModels)
+						: (providerModels.find((model) => model.id === defaultModelId) ??
+							(providerId === "radius" ? providerModels[0] : undefined));
 					if (!selectedModel) {
 						selectionError = `${actionLabel}, but its default model "${defaultModelId}" is not available. Use /model to select a model.`;
 					} else {
@@ -6484,31 +6528,95 @@ export class InteractiveMode {
 				}
 			}
 		};
+		// The refreshed catalog is what the new D:GPT key allows: the selected D:GPT model follows it.
+		const reconcileDgptModel = async () => {
+			const dgptModels = session.modelRuntime.getAvailableSnapshot().filter((model) => model.provider === "dgpt");
+			syncScopedDgptModels(dgptModels);
+			const refreshedModel = dgptModels.find((model) => model.id === previousModel?.id);
+			if (refreshedModel) {
+				// The same model, as this key has it: its inputs, limits and base URL may differ. Not a model
+				// change, so the session transcript and the default model stay as they are.
+				session.agent.state.model = refreshedModel;
+				return;
+			}
+			const replacement = pickDefaultDgptModel(dgptModels);
+			if (!replacement) {
+				// No model to switch to. Keeping the old one would send requests for a model the key may not use.
+				session.agent.state.model = NO_SELECTED_MODEL;
+				this.showWarning(
+					`This ${providerName} API key has no allowed models: ${previousModel?.id} was deselected. Log in with another key, then use /model to select a model.`,
+				);
+				return;
+			}
+			try {
+				await session.setModel(replacement, { persist: true });
+				this.showStatus(
+					`Selected ${replacement.id}: ${previousModel?.id} is not available with this ${providerName} key.`,
+				);
+			} catch (error: unknown) {
+				const errorMessage = error instanceof Error ? error.message : String(error);
+				this.showError(
+					`${previousModel?.id} is not available with this ${providerName} key, and selecting ${replacement.id} failed: ${errorMessage}. Use /model to select a model.`,
+				);
+			}
+		};
 		if (deferSelection) {
 			this.showStatus(`${actionLabel}. Credentials saved to ${getAuthPath()}. Refreshing model catalog…`);
 		} else {
 			await finishAuthentication();
 		}
 
+		let generations = providerAuthGenerations.get(this);
+		if (!generations) {
+			generations = new Map();
+			providerAuthGenerations.set(this, generations);
+		}
+		const authGeneration = (generations.get(providerId) ?? 0) + 1;
+		generations.set(providerId, authGeneration);
+		const isLatestAuth = () => providerAuthGenerations.get(this)?.get(providerId) === authGeneration;
+
 		const controller = new AbortController();
 		const timeout = setTimeout(() => controller.abort(), 15_000);
 		void session.modelRuntime
 			.refresh({ providers: [providerId], signal: controller.signal })
 			.then(async (result) => {
+				if (!isLatestAuth()) return;
 				if (result.aborted) {
 					this.showWarning(`${actionLabel}, but its model catalog refresh timed out; using cached models.`);
 				} else if (result.errors.size > 0) {
 					this.showWarning(`${actionLabel}, but its model catalog could not be refreshed; using cached models.`);
 				}
 				// Do not replace a model or session selected while the refresh was running.
-				if (deferSelection && this.session === session && session.model === previousModel) {
-					await finishAuthentication();
+				if (this.session === session && session.model === previousModel) {
+					if (deferSelection) {
+						// For D:GPT, require live discovery or a matching account cache before auto-selecting.
+						if (!isDgpt || session.modelRuntime.hasAccountCatalog(providerId)) {
+							await finishAuthentication();
+						} else {
+							await this.updateAvailableProviderCount();
+							this.footer.invalidate();
+							this.updateEditorBorderColor();
+							if (!result.aborted && result.errors.size === 0) {
+								this.showStatus(`${actionLabel}. Credentials saved to ${getAuthPath()}`);
+							}
+						}
+					} else if (
+						isDgpt &&
+						previousModel?.provider === "dgpt" &&
+						!result.aborted &&
+						result.errors.size === 0 &&
+						session.modelRuntime.hasAccountCatalog(providerId)
+					) {
+						// Only a catalog discovered or restored for the new key is the catalog of that key.
+						await reconcileDgptModel();
+					}
 				}
 				this.updateAvailableProviderCount();
 				this.footer.invalidate();
 				this.ui.requestRender();
 			})
 			.catch((error: unknown) => {
+				if (!isLatestAuth()) return;
 				this.showWarning(
 					`${actionLabel}, but its model catalog could not be refreshed: ${error instanceof Error ? error.message : String(error)}`,
 				);

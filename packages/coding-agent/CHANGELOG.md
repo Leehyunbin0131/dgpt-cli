@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `--all-providers`, the global `enableOtherProviders` setting (default `true`, showing all providers with `dgpt` prioritized first), and `DGPT_PROVIDER_SCOPE` to optionally restrict the CLI scope
+- Added priority-based D:GPT default model selection (`pickDefaultDgptModel`) and post-`/login` model catalog reconciliation
+- Added a default free anonymous Exa web search MCP entry (`exa`: `https://mcp.exa.ai/mcp`) seeded into `~/.dgpt/agent/mcp.json` on first online CLI startup
+- Added a half-block pixel-art D:GPT startup logo and styled `D:GPT` wordmark
+
+### Changed
+
+- Rebranded the CLI binary and default config paths to `dgpt` (`D:GPT`, `~/.dgpt/agent`, `DGPT_CODING_AGENT_DIR`) via `piConfig` and disabled upstream `pi.dev` self-updates, version checks, remote catalog overlays, and share-viewer URLs when `upstreamServices` is `false`
+
 ## [1.8.0] - 2026-12-03
 
 ### New Features

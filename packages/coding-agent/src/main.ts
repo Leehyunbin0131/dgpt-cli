@@ -5,12 +5,14 @@
  * createAgentSession() options. The SDK does the heavy lifting.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { type ImageContent, modelsAreEqual } from "@earendil-works/pi-ai";
 import { setCapabilityOverrides, takeProgramResumeToken } from "@earendil-works/pi-tui";
 import chalk from "chalk";
 import { applyAgentDirArg } from "./cli/agent-dir-arg.ts";
-import { type Args, type Mode, normalizeSessionName, parseArgs, printHelp } from "./cli/args.ts";
+import { type Args, type Mode, normalizeSessionName, parseArgs, printHelp, takeAllProvidersArg } from "./cli/args.ts";
 import {
 	type AuthCheckResult,
 	checkProviderAuth,
@@ -54,6 +56,13 @@ import { ModelRuntime } from "./core/model-runtime.ts";
 import { restoreStdout, takeOverStdout } from "./core/output-guard.ts";
 import type { ProgressEvent } from "./core/package-manager.ts";
 import { type AppMode, resolveProjectTrusted } from "./core/project-trust.ts";
+import {
+	ENV_PROVIDER_SCOPE,
+	getProviderScopeFromEnv,
+	type ProviderScope,
+	resolveProviderScope,
+	runWithProviderScope,
+} from "./core/provider-scope.ts";
 import type { CreateAgentSessionOptions } from "./core/sdk.ts";
 import {
 	formatMissingSessionCwdPrompt,
@@ -66,8 +75,9 @@ import { collectSettingsDiagnostics, deduplicateDiagnostics } from "./core/setti
 import { SettingsManager } from "./core/settings-manager.ts";
 import { printTimings, resetTimings, time } from "./core/timings.ts";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "./core/trust-manager.ts";
-import { builtInExtensions } from "./extensions/index.ts";
+import { getBuiltInExtensions } from "./extensions/index.ts";
 import { loadMcpCommand } from "./extensions/mcp/cli.lazy.ts";
+import { ensureDefaultMcpConfig } from "./extensions/mcp/config.ts";
 import { runMigrations, showDeprecationWarnings } from "./migrations.ts";
 import { writeDiagnosticsToStderr } from "./modes/diagnostics-stderr.ts";
 import { InteractiveMode, runPrintMode, runRpcMode } from "./modes/index.ts";
@@ -75,6 +85,7 @@ import { initTheme, setThemeJsonValidator, stopThemeWatcher } from "./modes/inte
 import { validateThemeJson } from "./modes/interactive/theme/theme-schema.ts";
 import { cleanupManagedInstall, handleConfigCommand, handlePackageCommand } from "./package-manager-cli.ts";
 import { isLocalPath, normalizePath, resolvePath } from "./utils/paths.ts";
+import { stripBom } from "./utils/text.ts";
 import { cleanupWindowsSelfUpdateQuarantine } from "./utils/windows-self-update.ts";
 
 const EXTENSION_LOAD_FAILURE_HINT = `Hint: Start without extensions using "${APP_NAME} -ne".`;
@@ -599,10 +610,49 @@ function resolveCliPaths(cwd: string, paths: string[] | undefined): string[] | u
 	return paths?.map((value) => (isLocalPath(value) ? resolvePath(value, cwd) : value));
 }
 
+/**
+ * The provider scope of one main() call. `--all-providers` wins, then a DGPT_PROVIDER_SCOPE in the environment,
+ * then the global `enableOtherProviders` setting (default true, showing all providers with D:GPT first; set to
+ * false for D:GPT only). Only an unset or empty variable leaves the choice to the setting: a blank one (`"   "`)
+ * is a broken restriction and means D:GPT only, as getProviderScopeFromEnv() reads it.
+ */
+function resolveCliProviderScope(allProvidersFlag: boolean): ProviderScope {
+	if (allProvidersFlag) return "all";
+	const envScope = process.env[ENV_PROVIDER_SCOPE];
+	if (envScope !== undefined && envScope !== "") return getProviderScopeFromEnv({ [ENV_PROVIDER_SCOPE]: envScope });
+	return resolveProviderScope({ allProvidersFlag: false, enableOtherProviders: readGlobalEnableOtherProviders() });
+}
+
+/**
+ * The global `enableOtherProviders` setting, true when settings.json is missing, unreadable, or omits it. Read
+ * from the file and not through SettingsManager, which needs a working directory: this runs before main() reports
+ * a deleted one, and before any command. The settings manager created later reports a broken settings.json.
+ */
+function readGlobalEnableOtherProviders(): boolean {
+	try {
+		const settings: unknown = JSON.parse(stripBom(readFileSync(join(getAgentDir(), "settings.json"), "utf-8")));
+		if (
+			typeof settings === "object" &&
+			settings !== null &&
+			"enableOtherProviders" in settings &&
+			typeof settings.enableOtherProviders === "boolean"
+		) {
+			return settings.enableOtherProviders;
+		}
+		return true;
+	} catch {
+		return true;
+	}
+}
+
 export interface MainOptions {
 	extensionFactories?: InlineExtension[];
 }
 
+/**
+ * Run the CLI. The provider scope belongs to this call and is never written to DGPT_PROVIDER_SCOPE: a program that
+ * calls main() keeps the library default, and calls that overlap each resolve and keep their own scope.
+ */
 export async function main(cliArgs: string[], options?: MainOptions) {
 	resetTimings();
 	// First, before anything reads the agent dir, and before subcommands are recognized so the flag works with them.
@@ -612,14 +662,22 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		console.error(chalk.red(`Error: ${agentDirArg.message}`));
 		process.exit(1);
 	}
-	const args = agentDirArg.args;
+	// Subcommands do not know `--all-providers`: they get the arguments without it. parseArgs() gets it, for the
+	// help and the resume command.
+	const { args, allProviders } = takeAllProvidersArg(agentDirArg.args);
+	// Before the built-in extensions are chosen and before any command creates a model runtime.
+	await runWithProviderScope(resolveCliProviderScope(allProviders), () => runMain(args, agentDirArg.args, options));
+}
+
+/** The CLI after its global flags: `args` are without `--all-providers`, `argsWithAllProviders` still have it. */
+async function runMain(args: string[], argsWithAllProviders: string[], options?: MainOptions) {
 	// Taken in every mode, before anything starts a child process: pi reports its own resume command, and
 	// shells, editors and extension processes it starts must not replace it or register commands that later
 	// run with the user's rights (OSC 7577).
 	const programResumeToken = takeProgramResumeToken();
 	// Commands and startup selectors can load user-authored themes before runtime creation.
 	setThemeJsonValidator(validateThemeJson);
-	const extensionFactories = [...builtInExtensions, ...(options?.extensionFactories ?? [])];
+	const extensionFactories = [...getBuiltInExtensions(), ...(options?.extensionFactories ?? [])];
 	const offlineMode = args.includes("--offline") || isTruthyEnvFlag(process.env.PI_OFFLINE);
 	if (offlineMode) {
 		process.env.PI_OFFLINE = "1";
@@ -675,7 +733,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		return;
 	}
 
-	const parsed = parseArgs(args);
+	const parsed = parseArgs(argsWithAllProviders);
 	if (parsed.diagnostics.length > 0) {
 		for (const d of parsed.diagnostics) {
 			const color = d.type === "error" ? chalk.red : chalk.yellow;
@@ -723,6 +781,10 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	// Run migrations (pass cwd for project-local migrations)
 	const { migratedAuthProviders: migratedProviders, deprecationWarnings } = runMigrations(cwd);
 	time("runMigrations");
+
+	if (!offlineMode && !parsed.noMcp && !parsed.noExtensions && !parsed.help && parsed.listModels === undefined) {
+		ensureDefaultMcpConfig(agentDir);
+	}
 
 	const startupSettingsManager = SettingsManager.create(cwd, agentDir);
 	const startupSettingsDiagnostics = collectSettingsDiagnostics(startupSettingsManager);
@@ -951,7 +1013,11 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		};
 	};
 	time("createRuntime");
-	const runtime = await createAgentSessionRuntime(createRuntime, {
+	// A runtime for another session is created from a terminal event, which may not carry this call's scope.
+	const providerScope = getProviderScopeFromEnv();
+	const createScopedRuntime: CreateAgentSessionRuntimeFactory = (runtimeOptions) =>
+		runWithProviderScope(providerScope, () => createRuntime(runtimeOptions));
+	const runtime = await createAgentSessionRuntime(createScopedRuntime, {
 		cwd: sessionManager.getCwd(),
 		agentDir,
 		sessionManager,
@@ -975,7 +1041,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		const extensionFlags = resourceLoader
 			.getExtensions()
 			.extensions.flatMap((extension) => Array.from(extension.flags.values()));
-		printHelp(extensionFlags);
+		printHelp(extensionFlags, { allProviders: parsed.allProviders || getProviderScopeFromEnv() === "all" });
 		process.exit(0);
 	}
 

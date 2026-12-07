@@ -17,6 +17,7 @@ import type { ModelRuntime } from "./model-runtime.ts";
 
 /** Default chat model IDs for providers with built-in chat models. */
 export const defaultModelPerProvider: Partial<Record<KnownProvider, string>> = {
+	dgpt: "gpt-6-sol",
 	"amazon-bedrock": "us.anthropic.claude-opus-5-5",
 	"ant-ling": "Ling-3.1-flash",
 	anthropic: "claude-opus-5-5",
@@ -521,6 +522,28 @@ export function resolveCliModel(options: {
 	};
 }
 
+/** D:GPT model ids to start with, most preferred first. The gateway decides which of them a key can use. */
+export const DGPT_DEFAULT_MODEL_PRIORITY = [
+	"gpt-6-sol",
+	"claude-sonnet-5-5",
+	"gpt-5.6-sol",
+	"claude-sonnet-5",
+	"gpt-5.5",
+	"gpt-5.4",
+	"claude-haiku-5-5",
+	"gpt-5.4-mini",
+] as const;
+
+/** The D:GPT model to start with: the first priority id present, else the first D:GPT model, else undefined. */
+export function pickDefaultDgptModel<T extends { provider: string; id: string }>(models: readonly T[]): T | undefined {
+	const dgptModels = models.filter((model) => model.provider === "dgpt");
+	for (const id of DGPT_DEFAULT_MODEL_PRIORITY) {
+		const match = dgptModels.find((model) => model.id === id);
+		if (match) return match;
+	}
+	return dgptModels[0];
+}
+
 export interface InitialModelResult {
 	model: Model<Api> | undefined;
 	thinkingLevel: ThinkingLevel;
@@ -531,7 +554,8 @@ export interface InitialModelResult {
  * Find the initial model to use based on priority:
  * 1. First model from scoped models (if not continuing/resuming)
  * 2. Saved default from settings
- * 3. First available model with valid API key
+ * 3. The preferred available D:GPT model
+ * 4. First available model with valid API key
  */
 export async function findInitialModel(options: {
 	scopedModels: ScopedModel[];
@@ -585,6 +609,12 @@ export async function findInitialModel(options: {
 	const availableModels = [...modelRuntime.getAvailableSnapshot()];
 
 	if (availableModels.length > 0) {
+		// D:GPT first: its gateway lists the models of the user's key, which may lack the catalog default.
+		const dgptModel = pickDefaultDgptModel(availableModels);
+		if (dgptModel) {
+			return { model: dgptModel, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
+		}
+
 		// Try to find a default model from known providers
 		for (const provider of Object.keys(defaultModelPerProvider) as KnownProvider[]) {
 			const defaultId = defaultModelPerProvider[provider];

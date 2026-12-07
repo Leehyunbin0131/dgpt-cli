@@ -4,7 +4,14 @@
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import chalk from "chalk";
-import { APP_NAME, CONFIG_DIR_NAME, ENV_AGENT_DIR, ENV_SESSION_DIR } from "../config.ts";
+import {
+	APP_NAME,
+	APP_TITLE,
+	CONFIG_DIR_NAME,
+	ENV_AGENT_DIR,
+	ENV_SESSION_DIR,
+	UPSTREAM_SERVICES_ENABLED,
+} from "../config.ts";
 import type { ExtensionFlag } from "../core/extensions/types.ts";
 import { getToolListError, type TuiMode } from "../core/settings-manager.ts";
 
@@ -48,6 +55,8 @@ export interface Args {
 	noContextFiles?: boolean;
 	listModels?: string | true;
 	offline?: boolean;
+	/** Enable the built-in third-party providers in addition to D:GPT. */
+	allProviders?: boolean;
 	tuiMode?: TuiMode;
 	verbose?: boolean;
 	projectTrustOverride?: boolean;
@@ -109,9 +118,46 @@ const RESUME_FLAGS = new Set([
 	"--no-approve",
 	"-na",
 	"--models",
+	// The model of the session may belong to a provider that only this flag exposes.
+	"--all-providers",
 ]);
 
+/**
+ * Options that take a value at the top level and none in a subcommand, by the subcommand's first word:
+ * `auth login --api-key` and `update --models`.
+ */
+const SUBCOMMAND_PLAIN_FLAGS = new Map<string, readonly string[]>([
+	["auth", ["--api-key"]],
+	["update", ["--models"]],
+]);
+
+const NO_PLAIN_FLAGS: readonly string[] = [];
+
+/**
+ * The arguments without the `--all-providers` flag, and whether it was there. main() takes it out before it looks
+ * for a subcommand, so the flag works before and inside one (`--all-providers auth login openai`). The text
+ * `--all-providers` stays where it is the value of another option (`--system-prompt --all-providers`) or a message
+ * after `--`. Which options take a value depends on the subcommand: `auth login openai --api-key --all-providers`
+ * has the flag, `--api-key --all-providers` has a key.
+ */
+export function takeAllProvidersArg(args: string[]): { args: string[]; allProviders: boolean } {
+	// main() finds the subcommand in the first argument once the flag is out.
+	const subcommand = args.find((arg) => arg !== "--all-providers");
+	const plainFlags = (subcommand !== undefined ? SUBCOMMAND_PLAIN_FLAGS.get(subcommand) : undefined) ?? NO_PLAIN_FLAGS;
+	const flagIndexes = new Set(scanArgs(args, plainFlags).allProvidersIndexes);
+	return { args: args.filter((_arg, index) => !flagIndexes.has(index)), allProviders: flagIndexes.size > 0 };
+}
+
 export function parseArgs(args: string[]): Args {
+	return scanArgs(args, NO_PLAIN_FLAGS).result;
+}
+
+/**
+ * Parse the arguments, and report where `--all-providers` stands as a flag: only the parser knows option values.
+ * `plainFlags` are options that take no value in these arguments; they are skipped.
+ */
+function scanArgs(args: string[], plainFlags: readonly string[]): { result: Args; allProvidersIndexes: number[] } {
+	const allProvidersIndexes: number[] = [];
 	const result: Args = {
 		messages: [],
 		fileArgs: [],
@@ -133,6 +179,8 @@ export function parseArgs(args: string[]): Args {
 				}
 			}
 			break;
+		} else if (plainFlags.includes(arg)) {
+			continue;
 		} else if (arg === "--help" || arg === "-h") {
 			result.help = true;
 		} else if (arg === "--version" || arg === "-v") {
@@ -288,6 +336,10 @@ export function parseArgs(args: string[]): Args {
 			result.projectTrustOverride = false;
 		} else if (arg === "--offline") {
 			result.offline = true;
+		} else if (arg === "--all-providers") {
+			// Handled here because an unknown flag would take the next argument as its value.
+			result.allProviders = true;
+			allProvidersIndexes.push(i);
 		} else if (arg.startsWith("@")) {
 			result.fileArgs.push(arg.slice(1)); // Remove @ prefix
 		} else if (arg.startsWith("--")) {
@@ -317,157 +369,13 @@ export function parseArgs(args: string[]): Args {
 		}
 	}
 
-	return result;
+	return { result, allProvidersIndexes };
 }
 
-export function printHelp(extensionFlags?: ExtensionFlag[]): void {
-	const extensionFlagsText =
-		extensionFlags && extensionFlags.length > 0
-			? `\n${chalk.bold("Extension CLI Flags:")}\n${extensionFlags
-					.map((flag) => {
-						const value = flag.type === "string" ? " <value>" : "";
-						const description = flag.description ?? `Registered by ${flag.extensionPath}`;
-						return `  --${flag.name}${value}`.padEnd(30) + description;
-					})
-					.join("\n")}\n`
-			: "";
-	console.log(`${chalk.bold(APP_NAME)} - AI coding assistant with read, bash, edit, write tools
+const DGPT_API_KEY_ENV = "DGPT_API_KEY";
 
-${chalk.bold("Usage:")}
-  ${APP_NAME} [options] [--] [@files...] [messages...]
-
-${chalk.bold("Commands:")}
-  ${APP_NAME} install <source> [-l]     Install extension source and add to settings
-  ${APP_NAME} remove <source> [-l]      Remove extension source from settings
-  ${APP_NAME} uninstall <source> [-l]   Alias for remove
-  ${APP_NAME} update [source|self|pi]   Update pi, extensions, or model catalogs
-  ${APP_NAME} list                      List installed extensions from settings
-  ${APP_NAME} config [-l]               Open TUI to enable/disable package resources (Tab switches scope)
-  ${APP_NAME} auth <command>            Log in or out, print credentials, or check provider readiness
-  ${APP_NAME} mcp <command>             Manage MCP servers
-  ${APP_NAME} <command> --help          Show help for install/remove/uninstall/update/list/config/auth/mcp
-
-${chalk.bold("Options:")}
-  --provider <name>              Provider to search for --model (requires --model)
-  --model <pattern>              Model pattern or ID (supports "provider/id" and optional ":<thinking>")
-  --api-key <key>                API key (defaults to env vars)
-  --system-prompt <text>         System prompt (default: coding assistant prompt)
-  --append-system-prompt <text>  Append text or file contents to the system prompt (can be used multiple times)
-  --mode <mode>                  Output mode: text (default), json, or rpc
-  --print, -p                    Non-interactive mode: process prompt and exit
-  --continue, -c                 Continue the most recent session for the current directory
-  --resume, -r                   Pick a session to resume
-  --session <path|id>            Open a session by file path or full/partial ID
-  --session-id <id>              Use the current directory's existing session with the ID, creating it otherwise
-  --fork <path|id>               Fork a session by file path or full/partial ID into the current directory
-  --session-dir <dir>            Directory for session storage and lookup (overrides ${ENV_SESSION_DIR} and the sessionDir setting)
-  --agent-dir <dir>              Config directory for settings, auth, and resources (overrides ${ENV_AGENT_DIR})
-  --no-session                   Don't save session (ephemeral)
-  --name, -n <name>              Set session display name
-  --models <patterns>            Comma-separated model patterns for Ctrl+P cycling
-                                 Supports globs (anthropic/*, *sonnet*) and fuzzy matching
-  --no-tools, -nt                Disable all tools by default (built-in and extension)
-  --no-builtin-tools, -nbt       Disable built-in tools by default but keep extension/custom tools enabled
-  --tools, -t <tools>            Comma-separated allowlist of tool names or patterns (*) to enable
-                                 Keeps MCP tools unless an entry starts with mcp__
-                                 Only +name/-name entries add to or remove from the defaults
-  --exclude-tools, -xt <tools>   Comma-separated denylist of tool names or patterns (*) to disable
-                                 Applies to all tools, MCP tools included
-  --thinking <level>             Set thinking level: off, minimal, low, medium, high, xhigh, max
-  --extension, -e <path>         Load an extension file or builtin:<name> (can be used multiple times)
-  --no-extensions, -ne           Disable extension discovery and built-in extensions (explicit -e paths still work)
-  --no-mcp                       Disable built-in MCP support: no servers connect and no MCP tools
-  --skill <path>                 Load a skill file or directory (can be used multiple times)
-  --no-skills, -ns               Disable skills discovery and loading
-  --prompt-template <path>       Load a prompt template file or directory (can be used multiple times)
-  --no-prompt-templates, -np     Disable prompt template discovery and loading
-  --theme <path>                 Load a theme file or directory (can be used multiple times)
-  --use-theme <name[/name]>      Set the initial interactive theme for this run
-  --no-themes                    Disable theme discovery and loading
-  --no-context-files, -nc        Disable AGENTS.md and CLAUDE.md discovery and loading
-  --export <file> [output]       Export session file to HTML and exit
-  --list-models [search]         List available models (with optional fuzzy search)
-  --verbose                      Force verbose startup (overrides quietStartup setting)
-  --tui-mode <mode>              TUI mode: fullscreen (default) or regular
-  --approve, -a                  Trust project-local files for this run
-  --no-approve, -na              Ignore project-local files for this run
-  --offline                      Disable startup network operations (same as PI_OFFLINE=1)
-  --                             End option parsing; treat remaining arguments as messages/files
-  --help, -h                     Show this help
-  --version, -v                  Show version number
-
-Extensions can register additional flags (e.g., --plan from plan-mode extension).${extensionFlagsText}
-
-${chalk.bold("Examples:")}
-  # Print a provider API key for an external client
-  ${APP_NAME} auth print-api-key --provider openai
-
-  # Print an OAuth bearer token for an external client (refreshes if expired)
-  ${APP_NAME} auth print-bearer-token --provider openai-codex
-
-  # Interactive mode
-  ${APP_NAME}
-
-  # Interactive mode with initial prompt
-  ${APP_NAME} "List all .ts files in src/"
-
-  # Include files in initial message
-  ${APP_NAME} @prompt.md @image.png "What color is the sky?"
-
-  # Non-interactive mode (process and exit)
-  ${APP_NAME} -p "List all .ts files in src/"
-
-  # Prompt beginning with a dash
-  ${APP_NAME} -p -- "- Summarize these points"
-
-  # Multiple messages (interactive)
-  ${APP_NAME} "Read package.json" "What dependencies do we have?"
-
-  # Continue previous session
-  ${APP_NAME} --continue "What did we discuss?"
-
-  # Start a named session
-  ${APP_NAME} --name "Refactor auth module"
-
-  # Use different model
-  ${APP_NAME} --provider openai --model gpt-4o-mini "Help me refactor this code"
-
-  # Use model with provider prefix (no --provider needed)
-  ${APP_NAME} --model openai/gpt-4o "Help me refactor this code"
-
-  # Use model with thinking level shorthand
-  ${APP_NAME} --model sonnet:high "Solve this complex problem"
-
-  # Limit model cycling to specific models
-  ${APP_NAME} --models claude-sonnet,claude-haiku,gpt-4o
-
-  # Limit to a specific provider with glob pattern
-  ${APP_NAME} --models "github-copilot/*"
-
-  # Cycle models with fixed thinking levels
-  ${APP_NAME} --models sonnet:high,haiku:low
-
-  # Start with a specific thinking level
-  ${APP_NAME} --thinking high "Solve this complex problem"
-
-  # Read-only mode (no file modifications possible)
-  ${APP_NAME} --tools read,grep,find,ls -p "Review the code in src/"
-
-  # Add codemode to the default tools
-  ${APP_NAME} --tools +codemode
-
-  # Codemode with only the tools of one MCP server
-  ${APP_NAME} --tools read,bash,codemode,'mcp__radius__*'
-
-  # Disable one tool while keeping the rest available
-  ${APP_NAME} --exclude-tools ask_question
-
-  # Export a session file to HTML
-  ${APP_NAME} --export ~/${CONFIG_DIR_NAME}/agent/sessions/--path--/session.jsonl
-  ${APP_NAME} --export session.jsonl output.html
-
-${chalk.bold("Environment Variables:")}
-  ANTHROPIC_AUTH_TOKEN             - Anthropic bearer auth token
+/** Environment variables of the built-in third-party providers, listed in the help with `--all-providers`. */
+const THIRD_PARTY_PROVIDER_ENV_HELP = `  ANTHROPIC_AUTH_TOKEN             - Anthropic bearer auth token
   ANTHROPIC_API_KEY                - Anthropic Claude API key
   ANTHROPIC_OAUTH_TOKEN            - Anthropic OAuth token (alternative to API key)
   ANT_LING_API_KEY                 - Ant Ling API key
@@ -511,14 +419,164 @@ ${chalk.bold("Environment Variables:")}
   AWS_ACCESS_KEY_ID                - AWS access key for Amazon Bedrock
   AWS_SECRET_ACCESS_KEY            - AWS secret key for Amazon Bedrock
   AWS_BEARER_TOKEN_BEDROCK         - Bedrock API key (bearer token)
-  AWS_REGION                       - AWS region for Amazon Bedrock (e.g., us-east-1)
+  AWS_REGION                       - AWS region for Amazon Bedrock (e.g., us-east-1)`;
+
+/** What the help shows beyond the D:GPT defaults. */
+export interface HelpOptions {
+	/** List the environment variables of the built-in third-party providers too. */
+	allProviders?: boolean;
+}
+
+export function printHelp(extensionFlags?: ExtensionFlag[], options: HelpOptions = {}): void {
+	const extensionFlagsText =
+		extensionFlags && extensionFlags.length > 0
+			? `\n${chalk.bold("Extension CLI Flags:")}\n${extensionFlags
+					.map((flag) => {
+						const value = flag.type === "string" ? " <value>" : "";
+						const description = flag.description ?? `Registered by ${flag.extensionPath}`;
+						return `  --${flag.name}${value}`.padEnd(30) + description;
+					})
+					.join("\n")}\n`
+			: "";
+	const thirdPartyEnvText = options.allProviders
+		? `\n${chalk.bold("Third-party Provider Environment Variables (--all-providers):")}\n${THIRD_PARTY_PROVIDER_ENV_HELP}\n`
+		: "";
+	const upstreamEnvText = UPSTREAM_SERVICES_ENABLED
+		? `
+  PI_SELF_UPDATE_COMMAND           - Command ${APP_NAME} update runs to update ${APP_NAME} itself ({packageName}, {version}, {installSpec})
+  PI_SHARE_VIEWER_URL              - Base URL for /share command (default: https://pi.dev/session/)`
+		: "";
+	console.log(`${chalk.bold(APP_NAME)} - Unofficial CLI for Daegu University ${APP_TITLE} API Gateway
+Based on earendil-works/pi (MIT License). Not affiliated with or endorsed by Daegu University.
+
+${chalk.bold("Usage:")}
+  ${APP_NAME} [options] [--] [@files...] [messages...]
+
+${chalk.bold("Commands:")}
+  ${APP_NAME} install <source> [-l]     Install extension source and add to settings
+  ${APP_NAME} remove <source> [-l]      Remove extension source from settings
+  ${APP_NAME} uninstall <source> [-l]   Alias for remove
+  ${APP_NAME} update [source]           Update extensions or model catalogs
+  ${APP_NAME} list                      List installed extensions from settings
+  ${APP_NAME} config [-l]               Open TUI to enable/disable package resources (Tab switches scope)
+  ${APP_NAME} auth <command>            Log in or out, print credentials, or check provider readiness
+  ${APP_NAME} mcp <command>             Manage MCP servers
+  ${APP_NAME} <command> --help          Show help for install/remove/uninstall/update/list/config/auth/mcp
+
+${chalk.bold("Options:")}
+  --provider <name>              Provider to search for --model (requires --model)
+  --model <pattern>              Model pattern or ID (supports "provider/id" and optional ":<thinking>")
+  --api-key <key>                API key (defaults to ${DGPT_API_KEY_ENV})
+  --all-providers                Enable built-in third-party providers in addition to ${APP_TITLE}
+  --system-prompt <text>         System prompt (default: coding assistant prompt)
+  --append-system-prompt <text>  Append text or file contents to the system prompt (can be used multiple times)
+  --mode <mode>                  Output mode: text (default), json, or rpc
+  --print, -p                    Non-interactive mode: process prompt and exit
+  --continue, -c                 Continue the most recent session for the current directory
+  --resume, -r                   Pick a session to resume
+  --session <path|id>            Open a session by file path or full/partial ID
+  --session-id <id>              Use the current directory's existing session with the ID, creating it otherwise
+  --fork <path|id>               Fork a session by file path or full/partial ID into the current directory
+  --session-dir <dir>            Directory for session storage and lookup (overrides ${ENV_SESSION_DIR} and the sessionDir setting)
+  --agent-dir <dir>              Config directory for settings, auth, and resources (overrides ${ENV_AGENT_DIR})
+  --no-session                   Don't save session (ephemeral)
+  --name, -n <name>              Set session display name
+  --models <patterns>            Comma-separated model patterns for Ctrl+P cycling
+                                 Supports globs (dgpt/*, *sonnet*) and fuzzy matching
+  --no-tools, -nt                Disable all tools by default (built-in and extension)
+  --no-builtin-tools, -nbt       Disable built-in tools by default but keep extension/custom tools enabled
+  --tools, -t <tools>            Comma-separated allowlist of tool names or patterns (*) to enable
+                                 Keeps MCP tools unless an entry starts with mcp__
+                                 Only +name/-name entries add to or remove from the defaults
+  --exclude-tools, -xt <tools>   Comma-separated denylist of tool names or patterns (*) to disable
+                                 Applies to all tools, MCP tools included
+  --thinking <level>             Set thinking level: off, minimal, low, medium, high, xhigh, max
+  --extension, -e <path>         Load an extension file or builtin:<name> (can be used multiple times)
+  --no-extensions, -ne           Disable extension discovery and built-in extensions (explicit -e paths still work)
+  --no-mcp                       Disable built-in MCP support: no servers connect and no MCP tools
+  --skill <path>                 Load a skill file or directory (can be used multiple times)
+  --no-skills, -ns               Disable skills discovery and loading
+  --prompt-template <path>       Load a prompt template file or directory (can be used multiple times)
+  --no-prompt-templates, -np     Disable prompt template discovery and loading
+  --theme <path>                 Load a theme file or directory (can be used multiple times)
+  --use-theme <name[/name]>      Set the initial interactive theme for this run
+  --no-themes                    Disable theme discovery and loading
+  --no-context-files, -nc        Disable AGENTS.md and CLAUDE.md discovery and loading
+  --export <file> [output]       Export session file to HTML and exit
+  --list-models [search]         List available models (with optional fuzzy search)
+  --verbose                      Force verbose startup (overrides quietStartup setting)
+  --tui-mode <mode>              TUI mode: fullscreen (default) or regular
+  --approve, -a                  Trust project-local files for this run
+  --no-approve, -na              Ignore project-local files for this run
+  --offline                      Disable startup network operations (same as PI_OFFLINE=1)
+  --                             End option parsing; treat remaining arguments as messages/files
+  --help, -h                     Show this help
+  --version, -v                  Show version number
+
+Extensions can register additional flags (e.g., --plan from plan-mode extension).${extensionFlagsText}
+
+${chalk.bold("Examples:")}
+  # Log in with a ${APP_TITLE} API key
+  ${APP_NAME} auth login dgpt
+
+  # Interactive mode
+  ${APP_NAME}
+
+  # Interactive mode with initial prompt
+  ${APP_NAME} "List all .ts files in src/"
+
+  # Include files in initial message
+  ${APP_NAME} @prompt.md @image.png "What color is the sky?"
+
+  # Non-interactive mode (process and exit)
+  ${APP_NAME} -p "List all .ts files in src/"
+
+  # Prompt beginning with a dash
+  ${APP_NAME} -p -- "- Summarize these points"
+
+  # Continue previous session
+  ${APP_NAME} --continue "What did we discuss?"
+
+  # Start a named session
+  ${APP_NAME} --name "Refactor auth module"
+
+  # List the models your ${APP_TITLE} key can use
+  ${APP_NAME} --list-models
+
+  # Use a different model, optionally with a thinking level
+  ${APP_NAME} --model gpt-5.5 "Help me refactor this code"
+  ${APP_NAME} --model gpt-5.5:high "Solve this complex problem"
+
+  # Limit model cycling to specific models
+  ${APP_NAME} --models "gpt-5.5:high,gpt-5.4-mini:low"
+
+  # Enable the built-in third-party providers as well
+  ${APP_NAME} --all-providers --model openai/gpt-4o "Help me refactor this code"
+
+  # Read-only mode (no file modifications possible)
+  ${APP_NAME} --tools read,grep,find,ls -p "Review the code in src/"
+
+  # Add codemode to the default tools
+  ${APP_NAME} --tools +codemode
+
+  # Disable one tool while keeping the rest available
+  ${APP_NAME} --exclude-tools ask_question
+
+  # Print the ${APP_TITLE} API key for an external client
+  ${APP_NAME} auth print-api-key --provider dgpt
+
+  # Export a session file to HTML
+  ${APP_NAME} --export ~/${CONFIG_DIR_NAME}/agent/sessions/--path--/session.jsonl
+  ${APP_NAME} --export session.jsonl output.html
+
+${chalk.bold("Environment Variables:")}
+  ${DGPT_API_KEY_ENV.padEnd(32)} - ${APP_TITLE} API key
+  DGPT_API_BASE_URL                - ${APP_TITLE} gateway URL (overrides the default gateway)
   ${ENV_AGENT_DIR.padEnd(32)} - Config directory (default: ~/${CONFIG_DIR_NAME}/agent, overridden by --agent-dir)
   ${ENV_SESSION_DIR.padEnd(32)} - Session storage directory (overridden by --session-dir)
   PI_PACKAGE_DIR                   - Override package directory (for Nix/Guix store paths)
-  PI_OFFLINE                       - Disable startup network operations when set to 1/true/yes
-  PI_SELF_UPDATE_COMMAND           - Command pi update runs to update pi itself ({packageName}, {version}, {installSpec})
-  PI_SHARE_VIEWER_URL              - Base URL for /share command (default: https://pi.dev/session/)
-
+  PI_OFFLINE                       - Disable startup network operations when set to 1/true/yes${upstreamEnvText}
+${thirdPartyEnvText}
 ${chalk.bold("Built-in Tool Names:")}
   read       - Read file contents
   bash       - Execute bash commands

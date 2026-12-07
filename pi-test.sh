@@ -61,6 +61,8 @@ if [[ "$NO_ENV" == "true" ]]; then
   unset BASETEN_API_KEY
   unset CLOUDFLARE_API_KEY
   unset DEEPSEEK_API_KEY
+  unset DGPT_API_KEY
+  unset DGPT_API_BASE_URL
   unset FIREWORKS_API_KEY
   unset GOOGLE_CLOUD_API_KEY
   unset KIMI_API_KEY

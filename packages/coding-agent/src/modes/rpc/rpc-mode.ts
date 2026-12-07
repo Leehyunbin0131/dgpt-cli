@@ -25,6 +25,7 @@ import {
 	waitForRawStdoutBackpressure,
 	writeRawStdout,
 } from "../../core/output-guard.ts";
+import { getRunningProviderScope, runWithProviderScope } from "../../core/provider-scope.ts";
 import { killTrackedDetachedChildren } from "../../utils/shell.ts";
 import { writeDiagnosticsToStderr } from "../diagnostics-stderr.ts";
 import { type Theme, theme } from "../interactive/theme/theme.ts";
@@ -54,6 +55,11 @@ export type {
  */
 export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<never> {
 	takeOverStdout();
+	// Capture the owning main() call's provider scope: process.stdin emits data on its own async resource,
+	// so callbacks attached here would otherwise lose AsyncLocalStorage context before spawning shells.
+	const runningProviderScope = getRunningProviderScope();
+	const inProviderScope = <T>(fn: () => T): T =>
+		runningProviderScope === undefined ? fn() : runWithProviderScope(runningProviderScope, fn);
 	let session = runtimeHost.session;
 	let unsubscribe: (() => void) | undefined;
 	let unsubscribeBackpressure: (() => void) | undefined;
@@ -815,13 +821,17 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 	};
 
 	const onInputEnd = () => {
-		void shutdown();
+		inProviderScope(() => {
+			void shutdown();
+		});
 	};
 	process.stdin.on("end", onInputEnd);
 
 	detachInput = (() => {
 		const detachJsonl = attachJsonlLineReader(process.stdin, (line) => {
-			void handleInputLine(line);
+			inProviderScope(() => {
+				void handleInputLine(line);
+			});
 		});
 		return () => {
 			detachJsonl();

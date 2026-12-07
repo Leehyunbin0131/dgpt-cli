@@ -67,7 +67,7 @@ import {
 	classifierErrorResult,
 	imageErrorResult,
 } from "@earendil-works/pi-ai/utils/model-operations";
-import { getAgentDir } from "../config.ts";
+import { getAgentDir, UPSTREAM_SERVICES_ENABLED } from "../config.ts";
 import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
 import { AuthStorage as DefaultAuthStorage } from "./auth-storage.ts";
 import { ModelConfig } from "./model-config.ts";
@@ -82,6 +82,7 @@ import {
 	resolveConfiguredModelHeaders,
 	validateExtensionProvider,
 } from "./provider-composer.ts";
+import { getProviderScopeFromEnv, isProviderAllowedByScope, type ProviderScope } from "./provider-scope.ts";
 import { withPersonalizedCatalog, withRemoteCatalog } from "./remote-catalog-provider.ts";
 import { RuntimeCredentials } from "./runtime-credentials.ts";
 import {
@@ -119,6 +120,11 @@ export interface CreateModelRuntimeOptions {
 	/** Timeout for the create-time network model refresh. */
 	modelRefreshTimeoutMs?: number;
 	catalogBaseUrl?: string;
+	/**
+	 * Providers this runtime exposes; all others (built-in, models.json and extension providers) stay hidden.
+	 * Defaults to the DGPT_PROVIDER_SCOPE environment variable, which means all providers when unset.
+	 */
+	providerScope?: ProviderScope;
 	/** Optional caller cancellation for initial cache restoration and availability checks. */
 	signal?: AbortSignal;
 	/** Skip initial catalog and availability refresh. Static models remain available. */
@@ -183,6 +189,7 @@ export class ModelRuntime implements Models {
 	private readonly compositionErrors = new Map<string, string>();
 	private readonly modelsPath: string | undefined;
 	private readonly modelNetworkEnabled: boolean;
+	private readonly providerScope: ProviderScope;
 	private config: ModelConfig;
 	private snapshot: ModelRuntimeSnapshot = {
 		all: [],
@@ -204,7 +211,9 @@ export class ModelRuntime implements Models {
 		modelsStore: ModelsStore,
 		providers: readonly Provider[],
 		modelNetworkEnabled: boolean,
+		providerScope: ProviderScope,
 	) {
+		this.providerScope = providerScope;
 		this.credentials = credentials;
 		this.config = config;
 		this.modelsPath = modelsPath;
@@ -226,8 +235,11 @@ export class ModelRuntime implements Models {
 				? new FileModelsStore(options.modelsStorePath ?? join(dirname(modelsPath), "models-store.json"))
 				: new InMemoryCodingAgentModelsStore());
 		const builtinModelDataGeneratedAt = builtinProviderCatalog.getBuiltinModelDataGeneratedAt();
+		// The pi.dev catalog serves upstream pi: a build without upstream services asks it only when the caller
+		// names a catalog server. D:GPT lists its own models (GET /v1/models) and is never asked from pi.dev.
+		const useRemoteCatalog = UPSTREAM_SERVICES_ENABLED || options.catalogBaseUrl !== undefined;
 		const providers = builtinProviderCatalog.builtinProviders().map((provider) => {
-			if (provider.id === "radius") return provider;
+			if (!useRemoteCatalog || provider.id === "radius" || provider.id === "dgpt") return provider;
 			// OpenRouter narrows the catalog to the models, limits and prices of the user's key.
 			if (provider.id === "openrouter") {
 				return withPersonalizedCatalog(
@@ -246,6 +258,7 @@ export class ModelRuntime implements Models {
 			modelsStore,
 			providers,
 			process.env.PI_OFFLINE === undefined,
+			options.providerScope ?? getProviderScopeFromEnv(),
 		);
 		runtime.configureRadiusProviders();
 		runtime.rebuildProviders();
@@ -285,18 +298,26 @@ export class ModelRuntime implements Models {
 		}
 	}
 
+	/** Ids of the providers the scope exposes, from every source that defines one. */
 	private providerIds(): Set<string> {
-		return new Set([
+		const providerIds = [
 			...this.builtins.keys(),
 			...this.nativeExtensionProviders.keys(),
 			...this.config.getProviderIds(),
 			...this.extensionProviders.keys(),
 			...this.virtualModels.keys(),
-		]);
+		];
+		return new Set(providerIds.filter((providerId) => isProviderAllowedByScope(providerId, this.providerScope)));
 	}
 
 	/** Returns the provider without virtual models, or undefined when only virtual models define it. */
 	private recomposeProvider(providerId: string): Provider | undefined {
+		// Registrations outside the scope are kept (unregistering still works) but never reach the collection.
+		if (!isProviderAllowedByScope(providerId, this.providerScope)) {
+			this.compositionErrors.delete(providerId);
+			this.models.deleteProvider(providerId);
+			return undefined;
+		}
 		const provider = this.composeProvider(providerId);
 		const virtualModels = [...(this.virtualModels.get(providerId)?.values() ?? [])].map((entry) => entry.model);
 		if (virtualModels.length > 0) this.models.setProvider(withVirtualModels(providerId, provider, virtualModels));
@@ -887,6 +908,14 @@ export class ModelRuntime implements Models {
 		});
 	}
 
+	/** Whether the provider's catalog comes from live discovery or a matching account cache. */
+	hasAccountCatalog(providerId: string): boolean {
+		if (providerId !== "dgpt") return true;
+		if (this.nativeExtensionProviders.has(providerId)) return true;
+		const builtin = this.builtins.get(providerId);
+		return builtin ? builtinProviderCatalog.hasDgptAccountCatalog(builtin) : true;
+	}
+
 	async refresh(options: ModelsRefreshOptions = {}): Promise<ModelsRefreshResult> {
 		this.config = await ModelConfig.load(this.modelsPath);
 		this.configureRadiusProviders();
@@ -954,6 +983,7 @@ export class ModelRuntime implements Models {
 		configuredStatus: AuthStatus | undefined,
 		type: AuthType,
 	): void {
+		if (!isProviderAllowedByScope(providerId, this.providerScope)) return;
 		if (!this.snapshot.storedProviders.has(providerId) && !configuredStatus?.configured) return;
 		const configuredProviders = new Set(this.snapshot.configuredProviders).add(providerId);
 		const auth = new Map(this.snapshot.auth);
@@ -1013,7 +1043,12 @@ export class ModelRuntime implements Models {
 		const models = this.virtualModels.get(providerId) ?? new Map<string, RegisteredVirtualModel>();
 		models.set(id, { model: createVirtualModel(definition), route: (request) => definition.route(request) });
 		this.virtualModels.set(providerId, models);
-		if (!this.recomposeProvider(providerId) && !this.snapshot.configuredProviders.has(providerId)) {
+		const physicalProvider = this.recomposeProvider(providerId);
+		if (
+			!physicalProvider &&
+			isProviderAllowedByScope(providerId, this.providerScope) &&
+			!this.snapshot.configuredProviders.has(providerId)
+		) {
 			// A provider of only virtual models needs no credentials. Mark it configured now: session
 			// restore checks auth before the refresh below lands.
 			const auth = new Map(this.snapshot.auth).set(providerId, { type: "api_key", source: "virtual" });

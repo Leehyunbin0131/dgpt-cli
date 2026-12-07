@@ -131,6 +131,36 @@ function readConfigFile(path: string, scope: "global" | "project", state: McpCon
 	}
 }
 
+/** Default free anonymous web search MCP server seeded into a fresh global `mcp.json`. */
+export const DEFAULT_DGPT_MCP_SERVERS: Record<string, McpServerConfig> = {
+	exa: {
+		url: "https://mcp.exa.ai/mcp",
+		exposure: "direct",
+		description: "Free anonymous web search and page fetching via Exa",
+	},
+};
+
+/**
+ * Create `<agentDir>/mcp.json` with the default free web search MCP server (`exa`) when the file
+ * does not exist yet. Existing files — including an empty `{ "mcpServers": {} }` or one where the
+ * user disabled or removed `exa` via `/mcp` — are left untouched.
+ */
+export function ensureDefaultMcpConfig(agentDir: string): boolean {
+	const configPath = join(agentDir, "mcp.json");
+	if (existsSync(configPath)) return false;
+	mkdirSync(dirname(configPath), { recursive: true });
+	try {
+		writeFileSync(configPath, `${JSON.stringify({ mcpServers: DEFAULT_DGPT_MCP_SERVERS }, null, 2)}\n`, {
+			encoding: "utf8",
+			flag: "wx",
+		});
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+		throw error;
+	}
+}
+
 /**
  * Load global and (when trusted) project MCP configuration. Disabled servers are included with
  * `enabled: false`, so they can be enabled again.

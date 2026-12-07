@@ -76,6 +76,8 @@ async function probeProjectTrust(dirs: Dirs): Promise<boolean> {
 			"--import",
 			sourceResolverUrl,
 			cliPath,
+			// The probe registers an extension provider, outside the default D:GPT-only provider scope.
+			"--all-providers",
 			"--no-session",
 			"-e",
 			dirs.extensionFile,

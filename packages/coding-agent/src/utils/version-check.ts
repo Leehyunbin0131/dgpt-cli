@@ -1,4 +1,5 @@
 import { compare, valid } from "semver";
+import { UPSTREAM_SERVICES_ENABLED } from "../config.ts";
 import { fetchWithRetry } from "./management-http.ts";
 import { getPiUserAgent } from "./pi-user-agent.ts";
 
@@ -52,6 +53,8 @@ export async function getLatestPiRelease(
 	currentVersion: string,
 	options: { timeoutMs?: number; retry?: boolean } = {},
 ): Promise<LatestPiRelease | undefined> {
+	// Rebranded distributions have no release feed on pi.dev.
+	if (!UPSTREAM_SERVICES_ENABLED) return undefined;
 	if (process.env.PI_OFFLINE) return undefined;
 
 	const response = await fetchWithRetry(
@@ -95,6 +98,7 @@ export async function getLatestPiVersion(
 }
 
 export async function checkForNewPiVersion(currentVersion: string): Promise<LatestPiRelease | undefined> {
+	if (!UPSTREAM_SERVICES_ENABLED) return undefined;
 	if (process.env.PI_SKIP_VERSION_CHECK) return undefined;
 
 	try {

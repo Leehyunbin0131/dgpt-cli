@@ -323,6 +323,13 @@ export const SettingsSchema = Type.Object(
 				default: SETTINGS_DEFAULTS.enableAnalytics,
 			}),
 		),
+		enableOtherProviders: Type.Optional(
+			Type.Boolean({
+				description:
+					"Global only. Show built-in third-party, models.json and extension providers in addition to D:GPT (default: true). Set to false to restrict the CLI to D:GPT only.",
+				default: SETTINGS_DEFAULTS.enableOtherProviders,
+			}),
+		),
 		trackingId: Type.Optional(
 			Type.String({ description: "Analytics tracking identifier, generated when analytics is enabled." }),
 		),

@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENV_AGENT_DIR } from "../src/config.ts";
+import { ENV_PROVIDER_SCOPE } from "../src/core/provider-scope.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
 
 const cliPath = resolve(__dirname, "../src/cli.ts");
@@ -76,7 +77,7 @@ describe("model fallback message", () => {
 
 		const child = spawn(process.execPath, ["--import", sourceResolverUrl, cliPath, "--mode", "rpc", "--no-session"], {
 			cwd: projectDir,
-			env: { ...process.env, [ENV_AGENT_DIR]: agentDir, PI_OFFLINE: "1" },
+			env: { ...process.env, [ENV_AGENT_DIR]: agentDir, [ENV_PROVIDER_SCOPE]: "all", PI_OFFLINE: "1" },
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 		let stdout = "";

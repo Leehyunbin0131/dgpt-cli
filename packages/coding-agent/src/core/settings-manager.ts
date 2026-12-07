@@ -1068,6 +1068,17 @@ export class SettingsManager {
 		return this.settings.enableAnalytics ?? SETTINGS_DEFAULTS.enableAnalytics;
 	}
 
+	/** Whether providers other than D:GPT are enabled. Read from global settings only: a project cannot opt in. */
+	getEnableOtherProviders(): boolean {
+		return this.globalSettings.enableOtherProviders ?? SETTINGS_DEFAULTS.enableOtherProviders;
+	}
+
+	setEnableOtherProviders(enabled: boolean): void {
+		this.globalSettings.enableOtherProviders = enabled;
+		this.markModified("enableOtherProviders");
+		this.save();
+	}
+
 	getTrackingId(): string | undefined {
 		return this.settings.trackingId;
 	}

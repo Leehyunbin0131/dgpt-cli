@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { AgentSession } from "../src/core/agent-session.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import {
+	DGPT_DEFAULT_MODEL_PRIORITY,
 	defaultModelPerProvider,
 	findInitialModel,
 	type ModelReferenceRequest,
@@ -751,6 +752,55 @@ describe("default model selection", () => {
 
 		expect(result.model?.provider).toBe("vercel-ai-gateway");
 		expect(result.model?.id).toBe("anthropic/claude-opus-4-6");
+	});
+
+	test("dgpt is the first default provider and defaults to gpt-6-sol", () => {
+		expect(Object.keys(defaultModelPerProvider)[0]).toBe("dgpt");
+		expect(defaultModelPerProvider.dgpt).toBe("gpt-6-sol");
+		expect(DGPT_DEFAULT_MODEL_PRIORITY[0]).toBe(defaultModelPerProvider.dgpt);
+	});
+
+	test("findInitialModel prefers the D:GPT priority model over other providers' defaults", async () => {
+		const model = (provider: string, id: string) => ({ provider, id }) as Model<Api>;
+		const select = async (available: Model<Api>[]) => {
+			const result = await findInitialModel({
+				scopedModels: [],
+				isContinuing: false,
+				modelRuntime: {
+					getAvailableSnapshot: () => available,
+				} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"],
+			});
+			return result.model ? `${result.model.provider}/${result.model.id}` : undefined;
+		};
+		const anthropicDefault = model("anthropic", "claude-opus-5-5");
+
+		expect(await select([anthropicDefault, model("dgpt", "gpt-5.4-mini"), model("dgpt", "gpt-6-sol")])).toBe(
+			"dgpt/gpt-6-sol",
+		);
+		// The key cannot use gpt-6-sol: the next priority id wins, not the first listed model.
+		expect(await select([anthropicDefault, model("dgpt", "gpt-5.4"), model("dgpt", "claude-sonnet-5-5")])).toBe(
+			"dgpt/claude-sonnet-5-5",
+		);
+		// Only ids the priority list does not know: the first D:GPT model.
+		expect(await select([anthropicDefault, model("dgpt", "gateway-new")])).toBe("dgpt/gateway-new");
+		// Without a D:GPT model the other providers' defaults apply as before.
+		expect(await select([model("anthropic", "other"), anthropicDefault])).toBe("anthropic/claude-opus-5-5");
+	});
+
+	test("findInitialModel keeps an authenticated saved default over the D:GPT priority model", async () => {
+		const saved = { provider: "anthropic", id: "claude-opus-5-5" } as Model<Api>;
+		const result = await findInitialModel({
+			scopedModels: [],
+			isContinuing: false,
+			defaultProvider: "anthropic",
+			defaultModelId: "claude-opus-5-5",
+			modelRuntime: {
+				getModel: () => saved,
+				hasConfiguredAuth: () => true,
+				getAvailableSnapshot: () => [{ provider: "dgpt", id: "gpt-6-sol" }, saved],
+			} as unknown as Parameters<typeof findInitialModel>[0]["modelRuntime"],
+		});
+		expect(result.model).toBe(saved);
 	});
 
 	test("findInitialModel ignores an unauthenticated saved default", async () => {

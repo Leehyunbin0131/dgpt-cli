@@ -280,6 +280,11 @@
       "description": "Opt in to analytics data sharing.",
       "default": false
     },
+    "enableOtherProviders": {
+      "type": "boolean",
+      "description": "Global only. Show built-in third-party, models.json and extension providers in addition to D:GPT (default: true). Set to false to restrict the CLI to D:GPT only.",
+      "default": true
+    },
     "trackingId": {
       "type": "string",
       "description": "Analytics tracking identifier, generated when analytics is enabled."

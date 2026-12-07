@@ -2,6 +2,7 @@ import { accessSync, constants } from "node:fs";
 import { delimiter, join, win32 } from "node:path";
 import { spawn, spawnSync } from "child_process";
 import { getBinDir } from "../config.ts";
+import { ENV_PROVIDER_SCOPE, formatProviderScopeEnv, getRunningProviderScope } from "../core/provider-scope.ts";
 
 export interface ShellConfig {
 	shell: string;
@@ -225,6 +226,10 @@ export function getPowerShellConfig(): ShellConfig {
 	return { shell, args: [...POWERSHELL_ARGS] };
 }
 
+/**
+ * The environment of the commands pi starts. It names the provider scope of the running main() call, so a `dgpt`
+ * started by a command keeps it: the scope is not in process.env.
+ */
 export function getShellEnv(): NodeJS.ProcessEnv {
 	const binDir = getBinDir();
 	const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
@@ -233,9 +238,11 @@ export function getShellEnv(): NodeJS.ProcessEnv {
 	const hasBinDir = pathEntries.includes(binDir);
 	const updatedPath = hasBinDir ? currentPath : [binDir, currentPath].filter(Boolean).join(delimiter);
 
+	const providerScope = getRunningProviderScope();
 	return {
 		...process.env,
 		[pathKey]: updatedPath,
+		...(providerScope === undefined ? {} : { [ENV_PROVIDER_SCOPE]: formatProviderScopeEnv(providerScope) }),
 	};
 }
 

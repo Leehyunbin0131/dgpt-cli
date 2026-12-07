@@ -5,8 +5,8 @@
 
 import { RADIUS_PROVIDER_ID } from "./radius.ts";
 
-/** Ids of the preferred partner providers, most preferred first. */
-export const PREFERRED_PROVIDER_IDS: readonly string[] = [RADIUS_PROVIDER_ID, "openrouter"];
+/** Ids of the preferred providers, most preferred first: D:GPT, then the partner providers. */
+export const PREFERRED_PROVIDER_IDS: readonly string[] = ["dgpt", RADIUS_PROVIDER_ID, "openrouter"];
 
 /** Whether the provider is a preferred partner. */
 export function isPreferredProvider(providerId: string): boolean {

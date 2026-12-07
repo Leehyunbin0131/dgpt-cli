@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Config from "../src/config.ts";
 import {
 	checkForNewPiVersion,
 	comparePackageVersions,
@@ -9,6 +10,19 @@ import {
 } from "../src/utils/version-check.ts";
 import { allowNetwork } from "./test-network-env.ts";
 
+// The dgpt distribution turns upstream pi services off (piConfig.upstreamServices). These tests switch them on
+// to keep covering the upstream paths, and off again to cover the disabled ones.
+const upstreamServices = vi.hoisted(() => ({ enabled: true }));
+vi.mock("../src/config.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof Config>();
+	return {
+		...actual,
+		get UPSTREAM_SERVICES_ENABLED() {
+			return upstreamServices.enabled;
+		},
+	};
+});
+
 const originalSkipVersionCheck = process.env.PI_SKIP_VERSION_CHECK;
 
 beforeEach(() => {
@@ -16,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	upstreamServices.enabled = true;
 	vi.unstubAllGlobals();
 	if (originalSkipVersionCheck === undefined) {
 		delete process.env.PI_SKIP_VERSION_CHECK;
@@ -32,6 +47,17 @@ describe("version checks", () => {
 		expect(comparePackageVersions("5.0.0-beta.20", "5.0.0-beta.9")).toBeGreaterThan(0);
 		expect(isNewerPackageVersion("0.70.5", "0.70.5")).toBe(false);
 		expect(isNewerPackageVersion("0.70.6", "0.70.5")).toBe(true);
+	});
+
+	it("makes no request when upstream services are disabled", async () => {
+		upstreamServices.enabled = false;
+		const fetchMock = vi.fn(async () => Response.json({ version: "9.9.9" }));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(checkForNewPiVersion("1.2.2")).resolves.toBeUndefined();
+		await expect(getLatestPiRelease("1.2.2")).resolves.toBeUndefined();
+		await expect(getLatestPiVersion("1.2.2", { retry: true })).resolves.toBeUndefined();
+		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
 	it("returns only newer versions", async () => {

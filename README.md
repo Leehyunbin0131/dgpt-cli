@@ -1,206 +1,108 @@
-<p align="center">
-  <a href="https://pi.dev">
-    <img alt="pi logo" src="https://pi.dev/logo-auto.svg" width="128">
-  </a>
-</p>
-<p align="center">
-  <a href="https://discord.com/invite/3cU7Bz4UPx"><img alt="Discord" src="https://img.shields.io/badge/discord-community-5865F2?style=flat-square&logo=discord&logoColor=white" /></a>
-  <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent"><img alt="npm" src="https://img.shields.io/npm/v/@earendil-works/pi-coding-agent?style=flat-square" /></a>
-</p>
+# D:GPT CLI (`dgpt`)
 
-> New issues and PRs from new contributors are auto-closed by default. Maintainers review auto-closed issues daily. See [CONTRIBUTING.md](CONTRIBUTING.md).
+대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu.ac.kr`)를 터미널에서 사용할 수 있도록 [earendil-works/pi](https://github.com/earendil-works/pi)를 포크해 구성한 비공식(Unofficial) 코딩 에이전트 CLI입니다.
 
-# Pi
+> 본 프로젝트는 대구대학교 및 운영사의 공식 배포물이 아닌 커뮤니티/개인 제작 비공식 도구입니다.
 
-Pi is a minimal, extensible agent harness that you can make your own.
+## 주요 기능
 
-Adapt Pi to your workflows, not the other way around. Customize Pi with [extensions](packages/coding-agent/docs/extensions.md), [skills](packages/coding-agent/docs/skills.md), [prompt templates](packages/coding-agent/docs/prompt-templates.md), and [themes](packages/coding-agent/docs/themes.md). Bundle them as [Pi packages](packages/coding-agent/docs/packages.md) and share via npm or git.
+- **단일 `dgpt` 프로바이더 통합**: API 키 하나(`sk-dgpt-...`)로 GPT 계열(13종)과 Claude 계열(8종) 모델을 `/model`에서 함께 선택합니다.
+- **경로 및 프로토콜 자동 분기**:
+  - Claude 계열(`claude-*`): `<gateway>`(`/v1` 제외) + Anthropic Messages API(`/v1/messages`, 텍스트 전용 입력)로 호출합니다.
+  - GPT 계열: `<gateway>/v1`(`/v1` 포함) + OpenAI Responses API(`/v1/responses`)를 기본으로 사용하며, 이미지 입력이 포함되고 모델이 이미지를 지원하는 경우 Chat Completions API(`/v1/chat/completions`, `max_completion_tokens`)로 자동 전환합니다(`gpt-5.6-*` 및 `gpt-6-sol`/`luna`는 도구 포함 이미지 요청에서 `reasoning_effort: "none"` 자동 적용, `gpt-6-astra`는 도구 제거 폴백 적용).
+  - 추론 모델(`reasoning: true`) 요청에서는 `temperature` 파라미터를 자동으로 제거합니다.
+- **키별 허용 모델 자동 동기화**: `/login` 및 시작 시 `GET /v1/models`로 현재 키에 허용된 GPT 모델과 이미지 입력 지원 여부(`input_modalities`)를 반영하고, 게이트웨이가 Claude 항목을 생략할 때 내장 Claude 8종을 유지합니다. 오프라인 캐시는 게이트웨이와 키의 SHA-256 지문 단위로 격리합니다.
+- **전체 프로바이더 기본 표시 및 D:GPT 전용 모드 지원**: 기본 실행에서는 `dgpt`를 최우선으로 두고 기존 타사 프로바이더를 함께 표시합니다. D:GPT만 표시하려면 전역 설정(`enableOtherProviders: false`)이나 `DGPT_PROVIDER_SCOPE=dgpt`로 제한할 수 있습니다.
+- **설정 분리 및 업스트림 서비스 차단**: 설정과 세션은 `~/.dgpt/agent`에 저장되어 기존 `~/.pi/agent`와 충돌하지 않으며, `pi.dev` 자동 업데이트·버전 확인·원격 카탈로그 덮어쓰기를 비활성화했습니다.
+- **기본 무료 웹 검색 MCP**(`exa`): 최초 온라인 실행 시 `~/.dgpt/agent/mcp.json`이 없으면 API 키 없이 동작하는 Exa 원격 MCP(`https://mcp.exa.ai/mcp`, `exposure: "direct"`)를 자동 생성해 웹 검색·페이지 조회 도구를 바로 사용할 수 있습니다(`/mcp`에서 비활성화·변경 가능).
+- **게이트웨이 오류 안내**: `401`, `402`(크레딧 부족), `403`(미허용 모델), `404`, `409`, `413`(10 MiB 한도, 자동 컴팩션 호환), `429`(일시 제한과 영구 쿼터 한도 구분), `5xx` 오류를 명확한 영문 안내로 표시합니다.
 
-Pi ships with powerful defaults but skips features like sub-agents and plan mode. Ask Pi to build what you want, or install a package that does it your way.
+세부 아키텍처, 프로토콜 정규화 규칙, 오류 코드별 대응 방법은 [사용자 및 아키텍처 가이드](docs/dgpt-guide.ko.md)를 참고하시기 바랍니다.
 
-Use Pi [interactively](packages/coding-agent/docs/usage.md), automate it in [print or JSON mode](packages/coding-agent/docs/cli.md), control it over [RPC](packages/coding-agent/docs/rpc.md), or build apps with the [Pi TypeScript SDK](packages/coding-agent/docs/sdk.md). See [OpenClaw](https://github.com/OpenClaw/OpenClaw) for a real-world integration.
+## 시작하기
 
-## Getting started
+### 요구 사항
 
-Install the command-line interface:
+- Node.js 22.19 이상 (개발 검증 환경: Node.js 24.x, npm 11.x)
+- D:GPT 웹 화면의 **API키발급** 메뉴에서 발급한 개인 API 키(`sk-dgpt-...`)
 
-```bash
-curl -fsSL https://pi.dev/install.sh | sh
-```
-
-On Windows:
-
-```shell
-powershell -c "irm https://pi.dev/install.ps1 | iex"
-```
-
-The installer pins all dependencies and updates Pi with `pi update`. Alternatively, install directly with npm, which does not pin transitive dependencies:
+### 소스에서 빌드 및 실행
 
 ```bash
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+git clone https://github.com/Leehyunbin0131/dgpt-cli.git
+cd dgpt-cli
+npm ci
+npm run hydrate:model-data
+npm run build:offline
 ```
 
-Pi requires Node.js 22.19 or newer. The macOS, Linux, and Windows installers can install it if needed. Pi does not require dependency lifecycle scripts for a normal npm installation.
-
-Start Pi in the directory where you want it to work:
+빌드 후 아래 명령으로 실행합니다.
 
 ```bash
-cd /path/to/project
-pi
+node packages/coding-agent/dist/bundle/cli.js --help
+node packages/coding-agent/dist/bundle/cli.js
 ```
 
-For a built-in AI provider, run `/login` inside Pi to connect a subscription or API key. Then give Pi a task.
+로컬에서 `dgpt` 명령으로 바로 사용하려면 `packages/coding-agent`를 링크하거나 셸 별칭을 등록합니다.
 
-See the [documentation](https://pi.dev/docs/latest) for full setup and usage instructions, or [visit pi.dev](https://pi.dev) for demos.
+### 인증 설정
 
-## Run with Nix
+다음 두 가지 방법 중 하나를 사용합니다.
+
+1. 대화형 실행 후 `/login` 또는 CLI 명령으로 키를 저장합니다.
+
+   ```bash
+   dgpt auth login dgpt
+   ```
+
+2. 환경 변수로 API 키를 지정합니다.
+
+   ```bash
+   export DGPT_API_KEY="sk-dgpt-..."
+   dgpt
+   ```
+
+## 환경 변수 및 옵션
+
+- `DGPT_API_KEY`: D:GPT 개인 API 키(`sk-dgpt-...`)입니다.
+- `DGPT_API_BASE_URL`: 게이트웨이 기본 URL을 재정의할 때 사용합니다. 기본값은 `https://gpt-gw.daegu.ac.kr`이며, 끝의 `/` 및 `/v1`은 자동 정규화합니다.
+- `DGPT_CODING_AGENT_DIR`: 설정·인증·세션 디렉터리 경로를 재정의합니다. 기본값은 `~/.dgpt/agent`입니다.
+- `DGPT_PROVIDER_SCOPE`: 허용할 프로바이더 범위를 직접 지정합니다(`all` 또는 쉼표로 구분한 프로바이더 ID 목록, 예: `dgpt`).
+- `--all-providers`: `enableOtherProviders: false` 또는 `DGPT_PROVIDER_SCOPE` 제한이 걸려 있을 때 일회성으로 전체 프로바이더를 활성화합니다.
+- `~/.dgpt/agent/settings.json`의 `"enableOtherProviders"`: 기본값은 `true`(전체 프로바이더 표시)이며, `false`로 설정하면 D:GPT만 표시합니다.
+
+타사 프로바이더 로그인 예시:
 
 ```bash
-nix run github:earendil-works/pi/stable
+dgpt auth login openai
 ```
 
-`stable` points at the latest release. Install it with `nix profile add github:earendil-works/pi/stable` and update with `nix profile upgrade pi`. Use a release tag such as `github:earendil-works/pi/v1.0.0` to pin a version, or `github:earendil-works/pi` for unreleased changes on `main`. Nix builds Pi from source.
+## 지원 모델 (기본 내장 21종)
 
-Supports ARM64 and x86-64 on Linux and macOS. Use `nix build .` or `nix run .` to build or run your checkout.
+실제 사용 가능한 모델은 키 권한에 따라 `GET /v1/models` 응답으로 자동 필터링됩니다.
 
-Nix builds are offline, so the bundled model data comes from a pi.dev model catalog revision pinned in `nix/model-catalog.json`. At runtime, Pi still overlays newer catalog data from pi.dev as usual. The Nix workflow replaces the pin on `main` when it no longer matches the checkout, for example after a provider is added or gains a new model type. To refresh it by hand:
+- **GPT 계열**(13종): `gpt-6-sol`, `gpt-6-luna`, `gpt-6-astra`, `gpt-5.6-terra`, `gpt-5.6-sol`, `gpt-5.6-luna`, `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`
+- **Claude 계열**(8종): `claude-sonnet-5-5`, `claude-sonnet-5`, `claude-opus-5-5`, `claude-opus-5`, `claude-opus-4-5`, `claude-haiku-5-5`, `claude-fable-5-1`, `claude-fable-5`
+
+기본 모델 선택 우선순위는 `gpt-6-sol`, `claude-sonnet-5-5`, `gpt-5.6-sol`, `claude-sonnet-5`, `gpt-5.5`, `gpt-5.4`, `claude-haiku-5-5`, `gpt-5.4-mini` 순이며, 목록에 없는 경우 허용된 첫 번째 모델을 선택합니다.
+
+## 개발 및 검증
 
 ```bash
-npm run update:model-catalog-pin
+npm run hydrate:model-data  # 모델 메타데이터 생성 (초기 1회)
+npm run build:offline       # 전체 패키지 및 CLI 번들 빌드
+npm run check               # Biome, 의존성, import, entry-graph, TypeScript, browser-smoke 검사
+./test.sh                   # 격리된 환경에서 테스트 스위트 실행
+./pi-test.sh                # 소스에서 직접 CLI 실행
 ```
 
-## Packages
-
-This monorepo contains the Pi CLI and its supporting libraries.
-
-| Package | Description |
-|---------|-------------|
-| **[@earendil-works/chord](packages/chord)** | Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, workers, web and terminal clients |
-| **[@earendil-works/pi-telemetry](packages/telemetry)** | Vendor-neutral telemetry contracts, reference adapter, conformance tests, and typed schemas |
-| **[@earendil-works/pi-ai](packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
-| **[@earendil-works/pi-durable](packages/durable)** | Durable conversation, task, and document runtime |
-| **[@earendil-works/pi-agent-core](packages/agent)** | Agent runtime with tool calling and state management |
-| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | Interactive coding agent CLI |
-| **[@earendil-works/pi-tui](packages/tui)** | Terminal UI library with differential rendering |
-
-For Slack/chat automation and workflows see [earendil-works/pi-chat](https://github.com/earendil-works/pi-chat).
-
-## Permissions & Containerization
-
-Pi does not include a built-in permission system for restricting filesystem, process, network, or credential access. By default, it runs with the permissions of the user and process that launched it.
-
-If you need stronger boundaries, containerize or sandbox Pi. See [packages/coding-agent/docs/containerization.md](packages/coding-agent/docs/containerization.md) for three patterns:
-
-- **Gondolin extension**: keep `pi` and provider auth on the host while routing built-in tools and `!` commands into a local Linux micro-VM.
-- **Plain Docker**: run the whole `pi` process in a local container for simple isolation.
-- **OpenShell**: run the whole `pi` process in a policy-controlled sandbox.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](AGENTS.md) for project-specific rules (for both humans and agents).  Longer term plans for Pi can also be found in [RFCs](https://rfc.earendil.com/keyword/pi).
-
-## Development
+단일 실행 바이너리 빌드는 Bun이 설치된 환경에서 실행합니다.
 
 ```bash
-npm install --ignore-scripts  # Install all dependencies without running lifecycle scripts
-npm run build         # Refresh model data, then build all packages
-npm run build:offline # Rebuild using existing model data without network access
-npm run check         # Lint, format, and type check
-./test.sh            # Run tests (skips LLM-dependent tests without API keys)
-./pi-test.sh         # Run pi from sources (can be run from any directory)
+cd packages/coding-agent && npm run build:binary
+./scripts/build-binaries.sh --skip-install --platform linux-x64
 ```
 
-### Using local packages outside the monorepo
+## 라이선스 및 출처
 
-Build every public package into one coherent local artifact set:
-
-```bash
-npm run pack:packages -- --out .artifacts/pi-packages
-```
-
-This refreshes model data before building `pi-ai`. To avoid network access when
-model data is already hydrated, pass `--offline-model-data`.
-
-Then configure an external project to consume one package and resolve all of
-its Pi dependencies from the same artifact set. npm is the default:
-
-```bash
-node scripts/use-local-packages.mjs \
-  --manifest .artifacts/pi-packages/manifest.json \
-  --consumer ../my-project \
-  --package @earendil-works/pi-durable \
-  --package @earendil-works/pi-agent-core
-cd ../my-project
-npm install --ignore-scripts
-```
-
-For a pnpm project, point `--consumer` at the workspace root:
-
-```bash
-node scripts/use-local-packages.mjs \
-  --manifest .artifacts/pi-packages/manifest.json \
-  --consumer ../my-project \
-  --package @earendil-works/pi-agent-core \
-  --package-manager pnpm
-cd ../my-project
-pnpm install --ignore-scripts
-```
-
-Repeat `--package` for each direct dependency. The command updates the
-consumer's `package.json` with content-addressed local `file:` references. It
-writes transitive overrides to `package.json` for npm or `pnpm-workspace.yaml`
-for pnpm. Keep the artifact directory available while installing or updating
-the consumer. Re-run both commands after changing Pi source.
-
-## Building standalone binaries from release source
-
-GitHub releases include a versioned source archive covered by the release's `SHA256SUMS` file. Extract it and run the same build script used for the official standalone binaries:
-
-```bash
-VERSION="<release-version>"
-tar -xzf "pi-${VERSION}-source.tar.gz"
-cd "pi-${VERSION}"
-./scripts/build-binaries.sh --offline-model-data --platform linux-x64 --out "$PWD/out"
-```
-
-The archive includes release model data and native prebuilds. `--offline-model-data` uses that model data without refreshing provider catalogs. The script installs dependencies and builds the executable with its runtime assets; pass `--skip-install` if dependencies are already provided.
-
-## Supply-chain hardening
-
-We treat npm dependency changes as reviewed code changes.
-
-- Direct external dependencies are pinned to exact versions. Internal workspace packages remain version-ranged.
-- `.npmrc` sets `save-exact=true` and `min-release-age=2` to avoid same-day dependency releases during npm resolution.
-- `package-lock.json` is the dependency ground truth. Pre-commit blocks accidental lockfile commits unless `PI_ALLOW_LOCKFILE_CHANGE=1` is set.
-- `npm run check` verifies pinned direct deps, native TypeScript import compatibility, and the generated coding-agent install lock.
-- The pi.dev installer installs from `packages/coding-agent/install-lock/`, generated from the root lockfile, to pin transitive deps. The npm package does not pin transitive deps.
-- Local release smoke tests and npm publication use the same tarball packer; npm publishes the validated tarballs rather than repacking workspace directories.
-- Local release installs, documented npm installs, and `pi update --self` use `--ignore-scripts` where supported.
-- CI installs with `npm ci --ignore-scripts`, and a scheduled GitHub workflow runs `npm audit --omit=dev` plus `npm audit signatures --omit=dev`.
-- Install lock generation has an explicit allowlist for dependency lifecycle scripts; new lifecycle-script deps fail checks until reviewed.
-
-## Share your OSS coding agent sessions
-
-If you use Pi or other coding agents for open source work, please share your sessions.
-
-Public OSS session data helps improve coding agents with real-world tasks, tool use, failures, and fixes instead of toy benchmarks.
-
-For the full explanation, see [this post on X](https://x.com/badlogicgames/status/2037811643774652911).
-
-To publish sessions, use [`badlogic/pi-share-hf`](https://github.com/badlogic/pi-share-hf). Read its README.md for setup instructions. All you need is a Hugging Face account, the Hugging Face CLI, and `pi-share-hf`.
-
-You can also watch [this video](https://x.com/badlogicgames/status/2041151967695634619), where I show how I publish my `pi-mono` sessions.
-
-I regularly publish my own `pi-mono` work sessions here:
-
-- [badlogicgames/pi-mono on Hugging Face](https://huggingface.co/datasets/badlogicgames/pi-mono)
-
-## License
-
-MIT
-
-<p align="center">
-  <a href="https://pi.dev">pi.dev</a> domain graciously donated by
-  <br /><br />
-  <a href="https://exe.dev"><img src="packages/coding-agent/docs/images/exy.png" alt="Exy mascot" width="48" /><br />exe.dev</a>
-</p>
+본 프로젝트는 [LICENSE](LICENSE)의 **MIT 라이선스**를 따르며, 원 프로젝트인 [earendil-works/pi](https://github.com/earendil-works/pi)의 저작권 고지를 유지합니다.

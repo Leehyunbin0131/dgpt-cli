@@ -1,0 +1,148 @@
+# D:GPT CLI (`dgpt`) 사용자 및 아키텍처 가이드
+
+본 문서는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu.ac.kr`)를 터미널 환경에서 활용할 수 있도록 [earendil-works/pi](https://github.com/earendil-works/pi) 기반으로 구성한 비공식 코딩 에이전트 CLI(`dgpt`)의 설치, 인증, 모델 라우팅, MCP 연동 및 문제 해결 절차를 설명합니다.
+
+> 본 프로젝트는 대구대학교 및 운영사의 공식 배포물이 아닌 비공식 오픈소스 프로젝트입니다.
+
+## 1. 아키텍처 개요
+
+`dgpt`는 단순 대화 래퍼가 아니라 모델 계층, 에이전트 루프, 코딩 도구 실행기, 세션 관리자를 포함한 코딩 에이전트 하네스입니다.
+
+- **모델 추상화 계층**(`packages/ai`): OpenAI Responses API, OpenAI Chat Completions API, Anthropic Messages API 어댑터와 `dgpt` 내장 프로바이더(`dgptProvider`)를 제공합니다.
+- **에이전트 루프 코어**(`packages/agent`): 모델 응답 수신, 도구 호출 실행, 실행 결과의 문맥 주입, 중단(`Esc`) 및 후속 메시지 큐잉을 제어합니다.
+- **코딩 에이전트 CLI**(`packages/coding-agent`): `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` 도구 실행기, 트리형 JSONL 세션 저장소, 자동 컴팩션(`/compact`), 확장·스킬·MCP 로더, 터미널 UI(`packages/tui`)를 통합합니다.
+
+## 2. 설정 격리 및 업스트림 분리
+
+기존 `pi` 환경과 충돌하지 않도록 `packages/coding-agent/package.json`의 `piConfig`를 통해 실행 파일과 저장 경로를 분리했습니다.
+
+- **명령어 이름**: `dgpt`
+- **표시 제목 및 로고**: `D:GPT` (Apple Terminal 이외의 환경에서는 좌상단에 하프블록 `D:` 픽셀 로고와 컬러 `D:GPT` 워드마크를 렌더링합니다)
+- **기본 설정 디렉터리**: `~/.dgpt/agent` (`auth.json`, `settings.json`, `mcp.json`, `models-store.json`, `sessions/`)
+- **업스트림 서비스 비활성화**(`upstreamServices: false`): `pi.dev` 자동 업데이트, 버전 확인 알림, 원격 카탈로그 덮어쓰기, `/share`의 `pi.dev` 뷰어 링크를 비활성화했습니다.
+
+## 3. 설치, 빌드 및 인증
+
+### 요구 사항
+
+- Node.js 22.19 이상 (검증 환경: Node.js 24.x, npm 11.x)
+- D:GPT 웹 포털의 **API키발급** 메뉴에서 발급한 개인 API 키(`sk-dgpt-...`)
+
+### 소스 빌드 및 실행
+
+```bash
+git clone https://github.com/Leehyunbin0131/dgpt-cli.git
+cd dgpt-cli
+npm ci
+npm run hydrate:model-data
+npm run build:offline
+```
+
+빌드가 완료되면 번들 CLI를 직접 실행하거나 셸 별칭을 등록하여 사용합니다.
+
+```bash
+alias dgpt='node /절대경로/dgpt-cli/packages/coding-agent/dist/bundle/cli.js'
+dgpt --help
+dgpt
+```
+
+### 인증 설정
+
+다음 두 가지 방법 중 하나를 선택합니다.
+
+1. **대화형 또는 CLI 로그인** (권장): 키가 `~/.dgpt/agent/auth.json`에 저장됩니다.
+
+   ```bash
+   dgpt auth login dgpt
+   ```
+
+   대화형 세션 내부에서는 `/login` 명령을 사용할 수 있습니다.
+
+2. **환경 변수 지정**: 일회성 실행이나 자동화 스크립트에 적합합니다.
+
+   ```bash
+   export DGPT_API_KEY="sk-dgpt-..."
+   dgpt
+   ```
+
+## 4. 모델 카탈로그 및 프로토콜 라우팅
+
+### 기본 내장 모델 (21종)
+
+- **GPT 계열**(13종): `gpt-6-sol`, `gpt-6-luna`, `gpt-6-astra`, `gpt-5.6-terra`, `gpt-5.6-sol`, `gpt-5.6-luna`, `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`
+- **Claude 계열**(8종): `claude-sonnet-5-5`, `claude-sonnet-5`, `claude-opus-5-5`, `claude-opus-5`, `claude-opus-4-5`, `claude-haiku-5-5`, `claude-fable-5-1`, `claude-fable-5`
+
+기본 모델 선택 우선순위는 `gpt-6-sol`, `claude-sonnet-5-5`, `gpt-5.6-sol`, `claude-sonnet-5`, `gpt-5.5`, `gpt-5.4`, `claude-haiku-5-5`, `gpt-5.4-mini` 순입니다.
+
+### `GET /v1/models` 동기화 및 오프라인 캐시
+
+- 로그인 후 또는 온라인 시작 시 `<gateway>/v1/models`를 조회하여 현재 API 키가 사용할 수 있는 모델과 `input_modalities` 정보를 갱신합니다.
+- 실측 결과 D:GPT 게이트웨이의 `GET /v1/models`는 OpenAI GPT 모델 목록만 반환하고 Claude 모델을 생략합니다. 따라서 비어 있지 않은 응답에 `claude-*` 항목이 없을 때 내장 Claude 8종을 유지합니다. 응답이 명시적 빈 배열(`{"data": []}`)이면 허용 모델이 없는 것으로 처리하여 목록을 비웁니다.
+- 오프라인 캐시(`~/.dgpt/agent/models-store.json`)에는 원본 API 키를 저장하지 않으며, 게이트웨이 루트와 API 키의 SHA-256 지문(`scope`)으로 계정 간 캐시 혼용을 차단합니다.
+
+### 엔드포인트 분기 및 게이트웨이 호환 처리
+
+- **GPT 텍스트 요청**: `<gateway>/v1` 기반 OpenAI Responses API(`/v1/responses`)를 사용합니다. D:GPT `/v1/responses` 검증기가 `input` 배열에서 `message`, `function_call`, `function_call_output` 외 항목과 `output_text` 블록을 거부하므로, 재전송 시 이전 assistant 메시지는 문자열 콘텐츠(`{ role: "assistant", content: "..." }`)로 변환하고 `reasoning` 항목 및 `function_call`의 `id` 필드를 제거합니다.
+- **GPT 이미지 요청**: 대화 문맥의 사용자 메시지나 도구 결과(`read` 등)에 이미지가 포함되고 모델이 이미지를 지원하면 OpenAI Chat Completions API(`/v1/chat/completions`, `max_completion_tokens`, `supportsStore: false`, `supportsUsageInStreaming: true`)로 자동 전환합니다. 실측 결과 게이트웨이의 Azure OpenAI 백엔드 제약에 맞춰 모델군별로 다음 정책을 적용합니다.
+  - `gpt-5`, `gpt-5.4`, `gpt-5.5` 계열(`mini`/`nano` 포함): 도구 호출(`tools`)과 추론(`reasoning_effort`)을 함께 유지합니다.
+  - `gpt-5.6-sol`/`luna`/`terra`, `gpt-6-sol`/`luna`: 도구가 포함된 요청에서만 `reasoning_effort: "none"`을 지정해 도구 호출과 이미지 입력을 동시에 처리합니다(도구가 없는 요청은 기존 추론 설정 유지).
+  - `gpt-6-astra`: `reasoning_effort: "none"` 자체를 거부하므로 이미지 문맥에서는 `tools`를 제거하고 이전 도구 호출·결과를 텍스트로 평탄화해 이미지 응답을 유지합니다.
+- **Claude 요청**: `<gateway>`(`/v1` 제외) 기반 Anthropic Messages API(`/v1/messages`)를 사용합니다. 실측 결과 D:GPT `/v1/messages`는 Claude 모델의 이미지 입력을 HTTP 400으로 거부하므로 기본 모달리티를 `["text"]`로 설정합니다.
+- **추론 모델 파라미터 정규화**: `reasoning: true`인 GPT 및 Claude 모델 요청에서는 `temperature` 파라미터를 자동으로 제거합니다.
+
+## 5. 무료 웹 검색 MCP (`exa`) 및 확장 기능
+
+### 기본 Exa MCP
+
+최초 온라인 실행 시 `~/.dgpt/agent/mcp.json`이 없으면 API 키 없이 동작하는 Exa 원격 MCP 서버를 자동 생성합니다.
+
+```json
+{
+  "mcpServers": {
+    "exa": {
+      "url": "https://mcp.exa.ai/mcp",
+      "exposure": "direct",
+      "description": "Free anonymous web search and page fetching via Exa"
+    }
+  }
+}
+```
+
+- 제공 도구: `mcp__exa__web_search_exa` (웹 검색), `mcp__exa__web_fetch_exa` (웹 페이지 본문 조회)
+- 제어 방법: 대화형 세션에서 `/mcp`로 비활성화하거나 노출 방식(`direct`, `codemode`, `deferred`)을 변경할 수 있으며, `dgpt mcp list`로 연결 상태를 점검합니다. 사용자가 `mcp.json`을 수정하거나 서버를 제거하면 이후 실행에서 덮어쓰지 않습니다.
+- 오프라인 실행(`--offline`, `PI_OFFLINE=1`)이나 `--no-mcp`, `--no-extensions` 옵션 사용 시에는 `mcp.json`을 생성하지 않습니다.
+
+### 패키지 및 확장 설치
+
+외부 Pi 패키지는 `dgpt install` 명령으로 `~/.dgpt/agent`에 설치할 수 있습니다.
+
+```bash
+dgpt install npm:<패키지명>
+dgpt list
+dgpt remove npm:<패키지명>
+```
+
+## 6. 프로바이더 표시 범위 설정
+
+기본 실행에서는 `dgpt`를 최우선으로 두고 기존 타사 프로바이더(OpenAI, Anthropic, Gemini, OpenRouter, `llama.cpp`, 사용자 `models.json` 등)를 함께 표시합니다.
+
+- **D:GPT 전용 모드로 제한**: `~/.dgpt/agent/settings.json`에 `"enableOtherProviders": false`를 지정하거나 `export DGPT_PROVIDER_SCOPE=dgpt`를 설정합니다.
+- **일회성 전체 프로바이더 활성화**: 제한 설정이 적용된 상태에서 `dgpt --all-providers`를 전달하면 해당 실행에 한해 전체 프로바이더를 노출합니다.
+- **특정 프로바이더 조합 지정**: `export DGPT_PROVIDER_SCOPE="dgpt,openai"`처럼 쉼표로 구분해 지정할 수 있습니다.
+
+## 7. 환경 변수 요약
+
+- `DGPT_API_KEY`: D:GPT 개인 API 키(`sk-dgpt-...`)를 지정합니다.
+- `DGPT_API_BASE_URL`: 게이트웨이 기본 URL을 재정의합니다(기본값: `https://gpt-gw.daegu.ac.kr`). 절대 `http(s)` URL만 허용하며 쿼리(`?`)와 프래그먼트(`#`)는 거부합니다.
+- `DGPT_CODING_AGENT_DIR`: 설정·인증·세션 디렉터리 경로를 재정의합니다(기본값: `~/.dgpt/agent`).
+- `DGPT_CODING_AGENT_SESSION_DIR`: 세션 JSONL 저장 경로를 재정의합니다.
+- `DGPT_PROVIDER_SCOPE`: 허용할 프로바이더 범위를 직접 지정합니다(`all` 또는 쉼표로 구분한 프로바이더 ID 목록).
+
+## 8. 주요 오류 코드 및 문제 해결
+
+- **401**(`authentication_error`): API 키가 유효하지 않거나 만료되었습니다. `/login` 또는 `dgpt auth login dgpt`로 키를 다시 등록합니다.
+- **402**(`insufficient_credit`): D:GPT 크레딧 또는 일일 한도가 소진되었습니다. 크레딧 충전 또는 일일 한도 초기화 후 재시도합니다.
+- **403**(`model_not_allowed` / `permission_denied`): 현재 API 키에 해당 모델 또는 요청 권한이 없습니다. `/model`로 허용된 다른 모델을 선택하거나 D:GPT 웹 포털에서 키 권한을 확인합니다.
+- **413**(`request_too_large`): 요청 본문이 게이트웨이 10 MiB 한도를 초과했습니다. 오류 메시지가 `413:`으로 시작하므로 자동 컴팩션이 동작하며, 수동으로 `/compact`를 실행하거나 이미지를 줄일 수 있습니다.
+- **429**(`rate_limited` / `insufficient_quota`): 일시적 속도 제한(`rate_limited`)은 자동 재시도 대상으로 분류하고, 영구 쿼터·결제 한도(`insufficient_quota`, `billing_hard_limit_reached`)는 비재시도 오류로 즉시 안내합니다.
+- **500 / 502 / 503**: 게이트웨이 또는 업스트림 오류입니다. 게이트웨이가 구조화된 업스트림 상태(예: `the upstream provider returned 400`)를 반환하면 `D:GPT gateway error (502: the upstream provider returned 400).` 형식으로 원인을 함께 표시합니다. 반복 발생 시 모델 전환(`/model`)이나 요청 크기 축소를 확인합니다.

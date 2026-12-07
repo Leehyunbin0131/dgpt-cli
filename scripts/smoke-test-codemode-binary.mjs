@@ -133,6 +133,7 @@ async function main() {
 			cwd: tempDir,
 			env: {
 				...process.env,
+				DGPT_CODING_AGENT_DIR: tempDir,
 				PI_CODING_AGENT_DIR: tempDir,
 				PI_OFFLINE: "1",
 			},

@@ -423,8 +423,16 @@ export function getPackageDir(): string {
 	}
 
 	if (isBunBinary) {
-		// Bun binary: process.execPath points to the compiled executable
-		return dirname(process.execPath);
+		// Bun binary: process.execPath points to the compiled executable. Resolve
+		// symlinks so a symlinked launcher still finds the sidecar assets that
+		// live next to the real executable.
+		let execPath = process.execPath;
+		try {
+			execPath = realpathSync(execPath);
+		} catch {
+			// Fall back to the unresolved path.
+		}
+		return dirname(execPath);
 	}
 	return findNodePackageDir(__dirname);
 }

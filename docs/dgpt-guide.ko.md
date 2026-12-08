@@ -60,10 +60,16 @@ npm run hydrate:model-data
 npm run build:offline
 ```
 
-빌드가 완료되면 번들 CLI를 직접 실행하거나 셸 별칭을 등록하여 사용합니다.
+빌드가 완료되면 번들 CLI(`node /절대경로/dgpt-cli/packages/coding-agent/dist/bundle/cli.js`)를 직접 실행하거나, 셸 별칭 또는 심볼릭 링크를 등록하여 `dgpt` 명령으로 호출합니다.
 
 ```bash
-alias dgpt='node /절대경로/dgpt-cli/packages/coding-agent/dist/bundle/cli.js'
+# 방법 A: 셸 별칭 등록 (~/.bashrc 또는 ~/.zshrc에 추가)
+alias dgpt="node $PWD/packages/coding-agent/dist/bundle/cli.js"
+
+# 방법 B: 로컬 bin 디렉터리에 심볼릭 링크 생성 (~/.local/bin이 PATH에 포함된 경우)
+mkdir -p ~/.local/bin
+ln -sf "$PWD/packages/coding-agent/dist/bundle/cli.js" ~/.local/bin/dgpt
+
 dgpt --help
 dgpt
 ```
@@ -152,13 +158,23 @@ dgpt remove npm:<패키지명>
 - **일회성 전체 프로바이더 활성화**: 제한 설정이 적용된 상태에서 `dgpt --all-providers`를 전달하면 해당 실행에 한해 전체 프로바이더를 노출합니다.
 - **특정 프로바이더 조합 지정**: `export DGPT_PROVIDER_SCOPE="dgpt,openai"`처럼 쉼표로 구분해 지정할 수 있습니다.
 
+타사 프로바이더를 함께 사용하는 경우 아래와 같이 로그인합니다.
+
+```bash
+dgpt auth login openai
+
+# enableOtherProviders: false 또는 DGPT_PROVIDER_SCOPE 제한이 설정된 경우
+dgpt --all-providers auth login openai
+```
+
 ## 7. 환경 변수 요약
 
 - `DGPT_API_KEY`: D:GPT 개인 API 키(`sk-dgpt-...`)를 지정합니다.
-- `DGPT_API_BASE_URL`: 게이트웨이 기본 URL을 재정의합니다(기본값: `https://gpt-gw.daegu.ac.kr`). 절대 `http(s)` URL만 허용하며 쿼리(`?`)와 프래그먼트(`#`)는 거부합니다.
+- `DGPT_API_BASE_URL`: 게이트웨이 기본 URL을 재정의합니다(기본값: `https://gpt-gw.daegu.ac.kr`). 끝의 `/` 및 `/v1`은 자동 정규화하며, 절대 `http(s)` URL만 허용하고 쿼리(`?`)와 프래그먼트(`#`)는 거부합니다.
 - `DGPT_CODING_AGENT_DIR`: 설정·인증·세션 디렉터리 경로를 재정의합니다(기본값: `~/.dgpt/agent`).
 - `DGPT_CODING_AGENT_SESSION_DIR`: 세션 JSONL 저장 경로를 재정의합니다.
-- `DGPT_PROVIDER_SCOPE`: 허용할 프로바이더 범위를 직접 지정합니다(`all` 또는 쉼표로 구분한 프로바이더 ID 목록).
+- `DGPT_PROVIDER_SCOPE`: 허용할 프로바이더 범위를 직접 지정합니다(`all` 또는 쉼표로 구분한 프로바이더 ID 목록, 예: `dgpt`).
+- `--all-providers` CLI 플래그 및 `~/.dgpt/agent/settings.json`의 `"enableOtherProviders"` 옵션(기본값: `true`)은 [6. 프로바이더 표시 범위 설정](#6-프로바이더-표시-범위-설정)을 참고합니다.
 
 ## 8. 주요 오류 코드 및 문제 해결
 
@@ -168,3 +184,51 @@ dgpt remove npm:<패키지명>
 - **413**(`request_too_large`): 요청 본문이 게이트웨이 10 MiB 한도를 초과했습니다. 오류 메시지가 `413:`으로 시작하므로 자동 컴팩션이 동작하며, 수동으로 `/compact`를 실행하거나 이미지를 줄일 수 있습니다.
 - **429**(`rate_limited` / `insufficient_quota`): 일시적 속도 제한(`rate_limited`)은 자동 재시도 대상으로 분류하고, 영구 쿼터·결제 한도(`insufficient_quota`, `billing_hard_limit_reached`)는 비재시도 오류로 즉시 안내합니다.
 - **500 / 502 / 503**: 게이트웨이 또는 업스트림 오류입니다. 게이트웨이가 구조화된 업스트림 상태(예: `the upstream provider returned 400`)를 반환하면 `D:GPT gateway error (502: the upstream provider returned 400).` 형식으로 원인을 함께 표시합니다. 반복 발생 시 모델 전환(`/model`)이나 요청 크기 축소를 확인합니다.
+
+## 9. 권한 및 컨테이너 격리
+
+`dgpt`는 파일시스템, 프로세스, 네트워크, 자격 증명 접근을 제한하는 내장 권한 시스템을 두지 않으며, 기본적으로 실행한 사용자 프로세스의 권한으로 동작합니다.
+
+더 강한 실행 경계가 필요한 경우 [containerization.md](../packages/coding-agent/docs/containerization.md)에 정리된 격리 방식(Gondolin 마이크로 VM, Docker, OpenShell)을 적용할 수 있습니다. 해당 문서는 원 프로젝트(Pi) 기준이므로 내부의 `pi` 설치 명령 대신 본 저장소 빌드 결과물을 사용하고, 경로는 `~/.dgpt/agent`로 맞춰 적용합니다.
+
+## 10. 모노레포 패키지 구성 및 개발
+
+### 공개 워크스페이스 패키지 (11종)
+
+이 모노레포는 `dgpt` CLI와 이를 지원하는 공개 워크스페이스 패키지 11종을 포함합니다.
+
+| 패키지 | 설명 |
+| --- | --- |
+| **[@earendil-works/pi-coding-agent](../packages/coding-agent)** | `dgpt` 대화형 코딩 에이전트 CLI 및 세션 관리자 |
+| **[@earendil-works/pi-ai](../packages/ai)** | 통합 멀티 프로바이더 LLM API 및 `dgpt` 게이트웨이 프로바이더 |
+| **[@earendil-works/pi-agent-core](../packages/agent)** | 도구 호출·상태 관리를 담당하는 에이전트 런타임 |
+| **[@earendil-works/pi-schema](../packages/schema)** | `eval` 없이 동작하는 JSON Schema 검증기 |
+| **[@earendil-works/pi-mcp](../packages/mcp)** | 독립형 Model Context Protocol 클라이언트 |
+| **[@earendil-works/pi-tui](../packages/tui)** | diff 기반 렌더링(차분 렌더링) 터미널 UI 라이브러리 |
+| **[@earendil-works/pi-codemode](../packages/codemode)** | 도구 호출 전용 샌드박스 JavaScript 실행기 |
+| **[@earendil-works/pi-telemetry](../packages/telemetry)** | 벤더 중립 텔레메트리 계약 및 스키마 |
+| **[@earendil-works/pi-durable](../packages/durable)** | 영속 대화·작업·문서 런타임 |
+| **[@earendil-works/pi-env](../packages/env)** | Pi Durable용 SSH 기반 원격 실행 환경 런타임 |
+| **[@earendil-works/chord](../packages/chord)** | 프로세스 간 객체·문서·플러그인 런타임 |
+
+### 개발 및 검증 명령
+
+```bash
+npm run hydrate:model-data  # 로컬 모델 메타데이터 생성 (최초 1회 네트워크 필요)
+npm run build:offline       # 전체 패키지 및 CLI 번들 빌드
+npm run check               # Biome 자동 포맷·린트, 의존성·install-lock·import·entry-graph, TypeScript, browser-smoke 검사
+./test.sh                   # 격리된 환경에서 테스트 스위트 실행
+./pi-test.sh                # 소스에서 직접 CLI 실행
+```
+
+### 단일 실행 바이너리 및 배포 아카이브 빌드
+
+단일 실행 바이너리 빌드는 Bun이 설치된 환경에서 저장소 루트 기준으로 실행합니다.
+
+```bash
+# 현재 플랫폼용 단일 실행 바이너리 생성 (선행 build:offline 필요, 출력: packages/coding-agent/dist/dgpt)
+npm --prefix packages/coding-agent run build:binary
+
+# 플랫폼별 배포 아카이브 생성 (이미 빌드했다면 --skip-build 추가)
+./scripts/build-binaries.sh --skip-install --skip-build --platform linux-x64
+```

@@ -270,7 +270,7 @@ jobs:
             echo "::error::The build job did not report the commit it built."
             exit 1
           fi
-          tag_sha="$(gh api "repos/${GH_REPO}/commits/tags/${RELEASE_TAG}" --jq .sha)"
+          tag_sha="$(gh api "repos/${GH_REPO}/commits/refs/tags/${RELEASE_TAG}" --jq .sha)"
           if [[ "${tag_sha}" != "${RESOLVED_SHA}" ]]; then
             if [[ -n "${EXPLICIT_SOURCE_REF}" ]]; then
               echo "::error::Tag ${RELEASE_TAG} is at ${tag_sha}, but source_ref ${EXPLICIT_SOURCE_REF} built ${RESOLVED_SHA}. Refusing to publish: source_ref must resolve to the commit the tag points at."

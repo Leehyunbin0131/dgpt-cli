@@ -1138,7 +1138,7 @@ test("build-binaries workflow releases the dgpt archives", () => {
 	assert.match(resolve.run, /echo "resolved_sha=\$\{resolved_sha\}" >> "\$\{GITHUB_OUTPUT\}"/);
 	assert.equal(checkoutRef(smoke), "${{ needs.build.outputs.resolved_sha }}");
 	assert.equal(publish.env.RESOLVED_SHA, "${{ needs.build.outputs.resolved_sha }}");
-	assert.match(publishScript, /gh api "repos\/\$\{GH_REPO\}\/commits\/tags\/\$\{RELEASE_TAG\}" --jq \.sha/);
+	assert.match(publishScript, /gh api "repos\/\$\{GH_REPO\}\/commits\/refs\/tags\/\$\{RELEASE_TAG\}" --jq \.sha/);
 	assert.match(publishScript, /"\$\{tag_sha\}" != "\$\{RESOLVED_SHA\}"/);
 	assert.ok(
 		publishScript.indexOf('"${tag_sha}" != "${RESOLVED_SHA}"') < publishScript.indexOf("gh release create"),
@@ -1172,8 +1172,18 @@ test("build-binaries publish guard requires the tag to be at the built commit", 
 
 	const root = mkdtempSync(join(tmpdir(), "dgpt-workflow-test-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
-	// `gh api ... --jq .sha` prints the commit the tag points at.
-	writeFileSync(join(root, "gh"), '#!/bin/sh\nprintf "%s\\n" "$FAKE_TAG_SHA"\n');
+	// `gh api ... --jq .sha` prints the commit the tag points at. Like GitHub, the fake resolves only the
+	// full ref: `commits/tags/<tag>` answers 422.
+	writeFileSync(
+		join(root, "gh"),
+		`#!/bin/sh
+if [ "$2" != "repos/$GH_REPO/commits/refs/tags/$RELEASE_TAG" ]; then
+	echo "gh: No commit found for SHA: \${2#repos/$GH_REPO/commits/} (HTTP 422)" >&2
+	exit 1
+fi
+printf "%s\\n" "$FAKE_TAG_SHA"
+`,
+	);
 	chmodSync(join(root, "gh"), 0o755);
 
 	const built = "a".repeat(40);

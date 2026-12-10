@@ -70,6 +70,7 @@ import {
 import { getAgentDir, UPSTREAM_SERVICES_ENABLED } from "../config.ts";
 import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
 import { AuthStorage as DefaultAuthStorage } from "./auth-storage.ts";
+import { PI_GOOGLE_AI_ULTRA_CLIENT } from "./client-identity.ts";
 import { ModelConfig } from "./model-config.ts";
 import { FileModelsStore, InMemoryCodingAgentModelsStore } from "./models-store.ts";
 import {
@@ -237,8 +238,16 @@ export class ModelRuntime implements Models {
 		const builtinModelDataGeneratedAt = builtinProviderCatalog.getBuiltinModelDataGeneratedAt();
 		// The pi.dev catalog serves upstream pi: a build without upstream services asks it only when the caller
 		// names a catalog server. D:GPT lists its own models (GET /v1/models) and is never asked from pi.dev.
+		// pi's Google AI Ultra OAuth client is approved for upstream pi only, so forks omit it unless
+		// upstream services are enabled.
 		const useRemoteCatalog = UPSTREAM_SERVICES_ENABLED || options.catalogBaseUrl !== undefined;
-		const providers = builtinProviderCatalog.builtinProviders().map((provider) => {
+		const baseProviders = UPSTREAM_SERVICES_ENABLED
+			? [
+					...builtinProviderCatalog.builtinProviders(),
+					builtinProviderCatalog.googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT),
+				]
+			: builtinProviderCatalog.builtinProviders();
+		const providers = baseProviders.map((provider) => {
 			if (!useRemoteCatalog || provider.id === "radius" || provider.id === "dgpt") return provider;
 			// OpenRouter narrows the catalog to the models, limits and prices of the user's key.
 			if (provider.id === "openrouter") {

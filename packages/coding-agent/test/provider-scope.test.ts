@@ -312,6 +312,18 @@ describe("ModelRuntime remote catalog", () => {
 		expect(urls.filter((url) => url.includes("/api/models/providers/"))).toEqual([]);
 	});
 
+	it("omits upstream pi's google-ai-ultra OAuth client when upstream services are disabled", async () => {
+		expect(UPSTREAM_SERVICES_ENABLED).toBe(false);
+		const runtime = await ModelRuntime.create({
+			credentials: AuthStorage.inMemory(),
+			modelsStore: new InMemoryModelsStore(),
+			modelsPath: null,
+			providerScope: "all",
+			refreshOnCreate: false,
+		});
+		expect(runtime.getProvider("google-ai-ultra")).toBeUndefined();
+	});
+
 	it("is asked for third-party providers of a named catalog server, never for D:GPT", async () => {
 		const urls = await refreshedUrls("https://catalog.test");
 		const catalogPaths = urls

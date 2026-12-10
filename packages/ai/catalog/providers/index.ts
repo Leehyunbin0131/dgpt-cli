@@ -14,6 +14,7 @@ import dgpt from "./dgpt.ts";
 import fireworks from "./fireworks.ts";
 import githubCopilot from "./github-copilot.ts";
 import google from "./google.ts";
+import googleAiUltra from "./google-ai-ultra.ts";
 import googleVertex from "./google-vertex.ts";
 import groq from "./groq.ts";
 import huggingface from "./huggingface.ts";
@@ -61,6 +62,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
 	githubCopilot,
 	googleVertex,
 	google,
+	googleAiUltra,
 	groq,
 	huggingface,
 	kimiCoding,

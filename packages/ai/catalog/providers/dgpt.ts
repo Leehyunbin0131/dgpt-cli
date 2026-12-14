@@ -50,7 +50,8 @@ function gptFallback(id: string, name: string, contextWindow: number, modelCost:
 		provider: "dgpt",
 		baseUrl: GPT_BASE_URL,
 		reasoning: true,
-		input: ["text"],
+		// OpenAI's GPT-5 and GPT-6 models take images; D:GPT serves image requests on Chat Completions.
+		input: ["text", "image"],
 		cost: modelCost,
 		contextWindow,
 		maxTokens: 128000,

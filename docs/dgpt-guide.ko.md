@@ -27,7 +27,7 @@ Pi 패키지의 파일은 고치지 않습니다. Pi에 설정이 없는 부분(
 
 ### 요구 사항
 
-- D:GPT 웹 포털의 **API키발급** 메뉴에서 발급한 개인 API 키(`sk-dgpt-...`)
+- [D:GPT 포털](https://gpt.daegu.ac.kr)의 **API키관리** 메뉴에서 발급한 개인 API 키. 발급 직후 한 번만 복사할 수 있습니다.
 - **원라인 바이너리 설치**: 별도 런타임 불필요 (지원 플랫폼: macOS arm64/x64, Linux glibc x64/arm64, Windows x64/arm64)
 - **소스 실행**: Node.js 22.19 이상
 
@@ -48,19 +48,21 @@ irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 |
 - **무결성 검증 및 안전 교체**: GitHub Releases의 `SHA256SUMS`로 아카이브 해시를 검증한 뒤 교체하며, 실패 시 이전 설치와 런처를 자동으로 복구합니다.
 - **기본 설치 경로**: macOS/Linux는 `~/.local/share/dgpt` 및 런처 `~/.local/bin/dgpt`, Windows는 `%LOCALAPPDATA%\dgpt`입니다.
 - **설치 옵션(환경 변수)**: `DGPT_VERSION`(기본 `latest`, 예: `v2.0.0`), `DGPT_INSTALL_DIR`, `DGPT_BIN_DIR`(Unix 전용), `DGPT_NO_MODIFY_PATH=1`(셸 프로파일/사용자 `PATH` 미변경).
-- musl 기반 Linux(Alpine 등)는 사전 빌드 바이너리가 glibc를 요구하므로 아래 소스 실행 방법을 사용합니다.
+- musl 기반 Linux(Alpine 등)는 사전 빌드 바이너리가 glibc를 요구하므로 아래 소스 실행 방법을 사용합니다. glibc 호환 계층을 설치했다면 `DGPT_ALLOW_MUSL=1`로 바이너리를 설치할 수 있습니다.
 
 ### 업데이트
 
 ```bash
 dgpt update          # 최신 릴리즈로 업데이트
 dgpt update --force  # 최신 버전이어도 다시 설치
+dgpt update --all    # dgpt와 설치된 확장 패키지를 함께 업데이트
+dgpt update --models # 모델 목록만 새로 고침
 ```
 
 - GitHub의 최신 릴리즈가 현재 버전보다 높으면 내려받아 `SHA256SUMS`로 검증하고, 새 실행 파일이 정상 실행되는지 확인한 뒤 교체합니다. 교체에 실패하면 이전 버전으로 되돌립니다.
 - 설정과 세션(`~/.dgpt/agent`)은 변경하지 않습니다. 실행 중인 `dgpt`는 다시 시작해야 새 버전이 적용됩니다.
-- 위 원라인 설치로 설치한 경우에만 동작합니다. `v1.10.0` 이하 버전에는 이 명령이 없으므로 원라인 설치를 한 번 더 실행합니다. 소스로 실행 중이면 `git pull` 후 `npm ci --ignore-scripts`를 실행합니다.
-- 설치된 확장 패키지는 `dgpt update --extensions`로 업데이트합니다.
+- 위 원라인 설치로 설치한 경우에만 동작합니다. `v1.10.0` 이하 버전에는 이 명령이 없으므로 원라인 설치를 한 번 더 실행합니다. 소스로 실행 중이면 `git pull` 후 `npm ci --omit=dev --ignore-scripts`를 실행합니다. Nix로 설치했다면 [README의 NixOS 안내](../README.md#1-설치)를 따릅니다.
+- 설치된 확장 패키지만 업데이트하려면 `dgpt update --extensions`를 실행합니다.
 - Windows에서는 실행 중이던 이전 `dgpt.exe`가 설치 폴더의 `.dgpt-update-*`에 남으며, 다음 업데이트 때 삭제됩니다.
 
 ### 소스에서 실행
@@ -93,7 +95,7 @@ dgpt --version
 2. **환경 변수 지정**: 일회성 실행이나 자동화 스크립트에 적합합니다.
 
    ```bash
-   export DGPT_API_KEY="sk-dgpt-..."
+   export DGPT_API_KEY="발급받은 API 키"
    dgpt
    ```
 
@@ -108,7 +110,7 @@ dgpt --version
 
 ### `GET /v1/models` 동기화 및 오프라인 캐시
 
-- 로그인 후, 온라인 시작 시, `dgpt --list-models` 실행 시 `<gateway>/v1/models`를 조회하여 현재 API 키가 사용할 수 있는 모델과 `input_modalities` 정보를 갱신합니다. 새로 로그인한 키로 현재 모델을 쓸 수 없으면 다음 질문을 보낼 때 위 우선순위에 따라 바꾸고 알려 줍니다.
+- 로그인 후, 온라인 시작 시, `dgpt --list-models`와 `dgpt update --models` 실행 시 `<gateway>/v1/models`를 조회하여 현재 API 키가 사용할 수 있는 모델과 `input_modalities` 정보를 갱신합니다. 새로 로그인한 키로 현재 모델을 쓸 수 없으면 다음 질문을 보낼 때 위 우선순위에 따라 바꾸고 알려 줍니다.
 - 실측 결과 D:GPT 게이트웨이의 `GET /v1/models`는 OpenAI GPT 모델 목록만 반환하고 Claude 모델을 생략합니다. 따라서 비어 있지 않은 응답에 `claude-*` 항목이 없을 때 내장 Claude 8종을 유지합니다. 응답이 명시적 빈 배열(`{"data": []}`)이면 허용 모델이 없는 것으로 처리하여 목록을 비웁니다.
 - 오프라인 캐시(`~/.dgpt/agent/models-store.json`)에는 원본 API 키를 저장하지 않으며, 게이트웨이 루트와 API 키의 SHA-256 지문(`scope`)으로 계정 간 캐시 혼용을 차단합니다.
 
@@ -141,7 +143,7 @@ dgpt --version
 ```
 
 - 제공 도구: `mcp__exa__web_search_exa` (웹 검색), `mcp__exa__web_fetch_exa` (웹 페이지 본문 조회)
-- 제어 방법: 대화형 세션에서 `/mcp`로 비활성화하거나 노출 방식(`direct`, `codemode`, `deferred`)을 변경할 수 있으며, `dgpt mcp list`로 연결 상태를 점검합니다. 사용자가 `mcp.json`을 수정하거나 서버를 제거하면 이후 실행에서 덮어쓰지 않습니다.
+- 제어 방법: 대화형 세션에서 `/mcp`로 비활성화하거나 노출 방식(`direct`, `codemode`, `deferred`, `hidden`)을 변경할 수 있으며, `dgpt mcp list`로 연결 상태를 점검합니다. 사용자가 `mcp.json`을 수정하거나 서버를 제거하면 이후 실행에서 덮어쓰지 않습니다.
 - 오프라인 실행(`--offline`, `PI_OFFLINE=1`)이나 `--no-mcp`, `--no-extensions` 옵션 사용 시에는 `mcp.json`을 생성하지 않습니다.
 
 ### 패키지 및 확장 설치
@@ -156,7 +158,7 @@ dgpt remove npm:<패키지명>
 
 ## 6. 환경 변수 요약
 
-- `DGPT_API_KEY`: D:GPT 개인 API 키(`sk-dgpt-...`)를 지정합니다.
+- `DGPT_API_KEY`: D:GPT 개인 API 키를 지정합니다.
 - `DGPT_API_BASE_URL`: 게이트웨이 기본 URL을 재정의합니다(기본값: `https://gpt-gw.daegu.ac.kr`). 끝의 `/` 및 `/v1`은 자동 정규화하며, 절대 `http(s)` URL만 허용하고 쿼리(`?`)와 프래그먼트(`#`)는 거부합니다.
 - `DGPT_CODING_AGENT_DIR`: 설정·인증·세션 디렉터리 경로를 재정의합니다(기본값: `~/.dgpt/agent`).
 - `DGPT_CODING_AGENT_SESSION_DIR`: 세션 JSONL 저장 경로를 재정의합니다.
@@ -169,6 +171,8 @@ dgpt remove npm:<패키지명>
 - **401**(`authentication_error`): API 키가 유효하지 않거나 만료되었습니다. `/login` 또는 `dgpt auth login dgpt`로 키를 다시 등록합니다.
 - **402**(`insufficient_credit`): D:GPT 크레딧 또는 일일 한도가 소진되었습니다. 크레딧 충전 또는 일일 한도 초기화 후 재시도합니다.
 - **403**(`model_not_allowed` / `permission_denied`): 현재 API 키에 해당 모델 또는 요청 권한이 없습니다. `/model`로 허용된 다른 모델을 선택하거나 D:GPT 웹 포털에서 키 권한을 확인합니다.
+- **404**(`not_found`): 모델 또는 엔드포인트를 찾을 수 없습니다. `/model`로 다른 모델을 선택하고, `DGPT_API_BASE_URL`을 지정했다면 주소를 확인합니다.
+- **409**(`duplicate_request`): 게이트웨이가 중복 요청으로 판단해 거부했습니다.
 - **413**(`request_too_large`): 요청 본문이 게이트웨이 10 MiB 한도를 초과했습니다. 오류 메시지가 `413:`으로 시작하므로 자동 컴팩션이 동작하며, 수동으로 `/compact`를 실행하거나 이미지를 줄일 수 있습니다.
 - **429**(`rate_limited` / `insufficient_quota`): 일시적 속도 제한(`rate_limited`)은 자동 재시도 대상으로 분류하고, 영구 쿼터·결제 한도(`insufficient_quota`, `billing_hard_limit_reached`)는 비재시도 오류로 즉시 안내합니다.
 - **500 / 502 / 503**: 게이트웨이 또는 업스트림 오류입니다. 게이트웨이가 구조화된 업스트림 상태(예: `the upstream provider returned 400`)를 반환하면 `D:GPT gateway error (502: the upstream provider returned 400).` 형식으로 원인을 함께 표시합니다. 반복 발생 시 모델 전환(`/model`)이나 요청 크기 축소를 확인합니다.
@@ -185,7 +189,10 @@ dgpt remove npm:<패키지명>
 | --- | --- |
 | `src/cli.ts`, `src/main.ts` | Node.js 시작 파일, Pi 실행 |
 | `src/dgpt-*.ts` | D:GPT 프로바이더: 게이트웨이 주소와 모델 목록, 요청 변환, 오류 안내 |
-| `src/pi-patches.ts` | Pi에서 바꾸는 문구와 동작 목록 |
+| `src/model-follows-key.ts` | 현재 키로 쓸 수 없는 모델을 다른 모델로 변경 |
+| `src/default-mcp.ts` | 최초 실행 시 Exa MCP 설정 생성 |
+| `src/pi-patches.ts`, `src/patch-on-load.ts` | Pi에서 바꾸는 문구와 동작 목록, Node.js에서의 적용 |
+| `src/pi-internals.ts` | Pi가 공개하지 않은 함수 가져오기 |
 | `src/self-update.ts`, `src/release.ts` | `dgpt update` |
 | `binary/`, `scripts/build-release.ts` | Bun 단일 실행 파일과 배포 아카이브 |
 | `nix/`, `flake.nix` | Nix 패키지 |
@@ -200,4 +207,4 @@ npm test                   # 전체 테스트 (모의 게이트웨이 사용, AP
 npm run build -- release linux-x64 windows-x64
 ```
 
-`vX.Y.Z` 태그를 올리면 GitHub Actions가 6개 플랫폼 아카이브를 만들고, Linux와 Windows에서 실행·설치·업데이트를 검사한 뒤 릴리즈를 게시합니다. Pi 버전을 올리는 절차는 [AGENTS.md](../AGENTS.md)를 참고합니다.
+`vX.Y.Z` 태그를 올리면 GitHub Actions가 6개 플랫폼 아카이브를 만들고, Linux와 Windows의 x64에서 실행·설치·업데이트를 검사한 뒤 릴리즈를 게시합니다. Pi 버전을 올리는 절차는 [AGENTS.md](../AGENTS.md)를 참고합니다.

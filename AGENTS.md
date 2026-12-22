@@ -25,11 +25,14 @@ Take the first that works:
 | `src/cli.ts`, `src/patch-on-load.ts` | Entry point under Node, which patches pi while it is loaded |
 | `src/main.ts` | Starts pi as `dgpt`, under Node and in the binary |
 | `src/pi-patches.ts`, `src/pi-internals.ts` | Every change to pi, every import that is not in pi's `exports` |
-| `src/dgpt-*.ts` | Gateway and model list, request rewriting, errors, the provider |
+| `src/dgpt-*.ts`, `src/dgpt-models.json` | Gateway and model list, request rewriting, errors, the provider |
+| `src/model-follows-key.ts` | Replaces the selected model when the key cannot use it |
+| `src/default-mcp.ts` | Writes `mcp.json` with Exa's web search on the first start |
 | `src/self-update.ts`, `src/release.ts` | `dgpt update` |
 | `binary/`, `scripts/build-release.ts` | The standalone binary (Bun) and the release archives |
 | `install.sh`, `install.ps1` | Installers. `dgpt update` of older versions depends on their archive names and layout |
 | `nix/`, `flake.nix` | Nix package, which runs `src/cli.ts` with Node |
+| `.github/workflows/` | CI from source, the release build and its tests, the daily npm audit |
 
 ## Code Quality
 
@@ -72,9 +75,25 @@ Take the first that works:
    "pi": decide for each new one whether the user sees it.
 4. Start `dgpt` in a terminal and check the start screen, `/login`, `/model` and one prompt against a mock gateway.
 5. Remove an entry of `overrides` in `package.json` once pi's own dependencies need it no more.
+6. `node scripts/npm-audit.mjs`, and `nix build` where Nix is available.
+7. Add what users notice to `CHANGELOG.md`, and update the documents below.
 
 A model that D:GPT adds works as soon as the gateway lists it. `src/dgpt-models.json` is the list shown before the first
 contact, and holds what the gateway does not tell (Claude models, limits, prices).
+
+## Documentation
+
+User documents are in Korean. Update them in the same change as the behaviour they describe, and check statements
+against the code and `dgpt --help`, not against pi's documents.
+
+| File | Follows |
+| --- | --- |
+| `README.md` | Installation, first steps, the model list and its counts |
+| `docs/dgpt-guide.ko.md` | Everything in detail: the model list and default order (`src/dgpt-models.json`, `DEFAULT_MODEL_PRIORITY`), routing (`src/dgpt-payload.ts`), error codes (`src/dgpt-errors.ts`), environment variables, installer options |
+| `docs/dgpt-quickstart.ko.pdf` | Screenshots of the portal, the installers and the first start. It has no source here: tell the user when it is out of date |
+| `SECURITY.md` | What is in scope for a vulnerability report |
+
+`README.md`, `CHANGELOG.md` and the guide are part of every release archive and the Nix package.
 
 ## Dependency Security
 

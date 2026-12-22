@@ -1076,7 +1076,12 @@ test("build-binaries workflow releases the dgpt archives", () => {
 	assert.ok(build.steps.some((step) => /upload-artifact/.test(step.uses ?? "")));
 
 	assert.deepEqual(smoke.needs, "build");
-	assert.deepEqual(smoke.strategy.matrix.runner, ["ubuntu-latest", "macos-latest", "windows-latest"]);
+	// macOS is tested only when its runners are turned on; a release never goes out without the others.
+	const [, condition] = smoke.strategy.matrix.runner.match(/^\$\{\{ (.*) \}\}$/);
+	const runners = (macosRunners) =>
+		new Function("vars", "fromJSON", `return ${condition}`)({ MACOS_RUNNERS: macosRunners }, JSON.parse);
+	assert.deepEqual(runners("true"), ["ubuntu-latest", "macos-latest", "windows-latest"]);
+	for (const off of [undefined, "", "false"]) assert.deepEqual(runners(off), ["ubuntu-latest", "windows-latest"]);
 	const smokeScript = scripts(smoke);
 	assert.match(smokeScript, /SHA256SUMS/);
 	assert.match(smokeScript, /extracted\/dgpt\/dgpt/);

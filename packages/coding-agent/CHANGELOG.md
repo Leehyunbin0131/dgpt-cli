@@ -10,6 +10,8 @@
 - Added a half-block pixel-art D:GPT startup logo and styled `D:GPT` wordmark
 - Added built-in subagents, from `@tintinweb/pi-subagents` 0.27.0: the `Agent` and `SubagentWorkflow` tools, `/agents`, and `@agent` mentions. By default agents start only when you ask for them, three run at once, and they do not start further agents. See [Subagents](docs/subagents.md)
 - Added `dgpt update`, which installs the latest GitHub release over an installation created by `install.sh` or `install.ps1` after verifying its checksum
+- Added `createSubagentsExtension()` to the SDK, which adds the built-in subagents to an SDK session. The `subagents:*` events now also name the agent's `model` as `provider/id`
+- Exported the app identity (`APP_NAME`, `APP_TITLE`, `ENV_AGENT_DIR`, `UPSTREAM_SERVICES_ENABLED`), the provider scope and preferred-provider helpers, and `ensureDefaultMcpConfig()` with `DEFAULT_DGPT_MCP_SERVERS`, so that an app that embeds the SDK can follow the CLI's defaults
 
 ### Changed
 

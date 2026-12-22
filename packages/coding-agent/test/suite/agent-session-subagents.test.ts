@@ -6,8 +6,9 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai/compat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG_DIR_NAME, ENV_AGENT_DIR, ENV_SESSION_DIR, getSubagentsAssetsDir } from "../../src/config.ts";
 import { ProjectTrustStore } from "../../src/core/trust-manager.ts";
-import subagentsExtension from "../../src/extensions/subagents/index.ts";
 import { resetPackageState } from "../../src/extensions/subagents/package-resources.ts";
+import type { SubagentInfo } from "../../src/extensions/subagents/subagent-info.ts";
+import { createSubagentsExtension, type InlineExtension } from "../../src/index.ts";
 import { createHarness, getAssistantTexts, getMessageText, getToolResult, type Harness } from "./harness.ts";
 
 describe("built-in subagents extension", () => {
@@ -42,9 +43,9 @@ describe("built-in subagents extension", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	async function startSession(projectTrusted = true): Promise<Harness> {
+	async function startSession(projectTrusted = true, extensions: InlineExtension[] = []): Promise<Harness> {
 		const harness = await createHarness({
-			extensionFactories: [{ name: "subagents", factory: subagentsExtension }],
+			extensionFactories: [{ name: "subagents", factory: createSubagentsExtension() }, ...extensions],
 		});
 		harnesses.push(harness);
 		harness.settingsManager.setProjectTrusted(projectTrusted);
@@ -99,6 +100,28 @@ describe("built-in subagents extension", () => {
 		expect(childTools).toContain("read");
 		expect(childTools).not.toContain("Agent");
 		expect(childModel).toBe(harness.getModel().id);
+	});
+
+	it("reports a finished agent and its model to other extensions", async () => {
+		const completed: SubagentInfo[] = [];
+		const harness = await startSession(true, [
+			{
+				name: "listener",
+				factory: (pi) => {
+					pi.events.on("subagents:completed", (info) => completed.push(info as SubagentInfo));
+				},
+			},
+		]);
+		const { provider, id } = harness.getModel();
+		harness.setResponses([
+			fauxAssistantMessage(agentCall("Look around."), { stopReason: "toolUse" }),
+			fauxAssistantMessage("Nothing here."),
+			fauxAssistantMessage("The agent found nothing."),
+		]);
+
+		await harness.session.prompt("Use a subagent to look around.");
+
+		expect(completed).toMatchObject([{ status: "completed", model: `${provider}/${id}` }]);
 	});
 
 	it("runs at most three agents at once", async () => {

@@ -17,6 +17,7 @@ The package reads a project's `.pi/agents`, `.pi/workflows` and `.pi/subagents.j
 - Defaults: 3 concurrent agents in the background and in the foreground, nesting depth 1, workflow reference as a skill file. A workflow runs as many agents at once as the background limit, instead of a number derived from the CPU count.
 - Model guidance: the `Agent` tool tells the model to launch agents only when the user asks for them.
 - Assets: the workflow skill is resolved by `getSubagentsAssetsDir()` in `src/config.ts`, so it is found next to a standalone binary.
+- Agent info: `SubagentInfo` carries `model` (`provider/id`), so a listener such as D:GPT Desktop can show which model an agent runs on.
 - Code form: `.ts` import suffixes, imports from this package's `index.ts`, no constructor parameter properties, `node:crypto` instead of `nanoid`.
 
 ## Updating

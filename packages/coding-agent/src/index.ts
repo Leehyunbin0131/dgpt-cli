@@ -4,12 +4,16 @@ export { type Args, parseArgs } from "./cli/args.ts";
 
 // Config paths
 export {
+	APP_NAME,
+	APP_TITLE,
 	CONFIG_DIR_NAME,
+	ENV_AGENT_DIR,
 	getAgentDir,
 	getDocsPath,
 	getExamplesPath,
 	getPackageDir,
 	getReadmePath,
+	UPSTREAM_SERVICES_ENABLED,
 	VERSION,
 } from "./config.ts";
 export {
@@ -252,6 +256,22 @@ export type {
 	ResolvedResource,
 } from "./core/package-manager.ts";
 export { DefaultPackageManager } from "./core/package-manager.ts";
+export {
+	compareProviders,
+	isPreferredProvider,
+	PREFERRED_PROVIDER_IDS,
+} from "./core/preferred-providers.ts";
+export {
+	DEFAULT_CLI_PROVIDER_SCOPE,
+	ENV_PROVIDER_SCOPE,
+	formatProviderScopeEnv,
+	getProviderScopeFromEnv,
+	getRunningProviderScope,
+	isProviderAllowedByScope,
+	type ProviderScope,
+	resolveProviderScope,
+	runWithProviderScope,
+} from "./core/provider-scope.ts";
 export type { ResourceCollision, ResourceDiagnostic, ResourceLoader } from "./core/resource-loader.ts";
 export { DefaultResourceLoader, loadProjectContextFiles } from "./core/resource-loader.ts";
 // SDK for programmatic usage
@@ -417,8 +437,16 @@ export {
 // Built-in extensions. The CLI loads them; SDK sessions add them to their extension factories.
 export { type CodemodeExtensionOptions, createCodemodeExtension } from "./extensions/codemode/index.ts";
 export type { CodemodeStoreEntryData, CodemodeToolDetails } from "./extensions/codemode/tool.ts";
-export type { LoadedMcpConfig, McpExposure, McpServerConfig, McpServerEntry } from "./extensions/mcp/config.ts";
+export {
+	DEFAULT_DGPT_MCP_SERVERS,
+	ensureDefaultMcpConfig,
+	type LoadedMcpConfig,
+	type McpExposure,
+	type McpServerConfig,
+	type McpServerEntry,
+} from "./extensions/mcp/config.ts";
 export { createMcpExtension, type McpExtensionOptions, type McpTransportFactory } from "./extensions/mcp/index.ts";
+export { createSubagentsExtension } from "./extensions/subagents.lazy.ts";
 export { createToolSearchExtension } from "./extensions/tool-search/index.ts";
 // Main entry point
 export { type MainOptions, main } from "./main.ts";

@@ -6,6 +6,8 @@
  * A branch that adds an entry under `## [Unreleased]` and is merged after a release lands the entry under the release's
  * heading: the diff anchors on the lines around it, which the release left under `## [x.y.z]`. The newest tag's file
  * holds every released section as released, so one comparison per changelog covers them all.
+ * Sections of versions newer than the tag are left out: a merge of a newer upstream release brings them before this
+ * repository tags that version.
  * CI runs this after fetching the newest tag; `npm run check` does not.
  */
 
@@ -14,7 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPublicWorkspacePackages } from "./release-packages.mjs";
 
-const RELEASED_HEADING = /^## \[\d+\.\d+\.\d+\]/m;
+const RELEASED_HEADING = /^## \[(\d+\.\d+\.\d+)\]/m;
 
 const tag = git(["tag", "--list", "v*.*.*", "--sort=-v:refname"]).split("\n")[0];
 if (!tag) {
@@ -56,10 +58,17 @@ function gitFileAt(ref, path) {
 	}
 }
 
-/** The text from the first `## [x.y.z]` heading on: everything below `## [Unreleased]`. */
+/** The text from the first `## [x.y.z]` heading on whose version is not newer than the tag's. */
 function releasedPart(text) {
-	const match = RELEASED_HEADING.exec(text);
-	return match ? text.slice(match.index) : "";
+	for (const match of text.matchAll(new RegExp(RELEASED_HEADING, "gm"))) {
+		if (compareVersions(match[1], tag.slice(1)) <= 0) return text.slice(match.index);
+	}
+	return "";
+}
+
+function compareVersions(a, b) {
+	const [left, right] = [a, b].map((version) => version.split(".").map((part) => Number.parseInt(part, 10)));
+	return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 }
 
 /** The lines only one side has, `+` for added and `-` for removed, each with the release heading it is under. */

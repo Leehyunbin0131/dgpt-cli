@@ -249,6 +249,8 @@ describe("remote catalog provider", () => {
 			credentials: new InMemoryCredentialStore(),
 			modelsStore: new InMemoryModelsStore(),
 			modelsPath: null,
+			// D:GPT asks a catalog server only when one is named.
+			catalogBaseUrl: "https://example.test",
 		});
 		await runtime.setRuntimeApiKey("openai", "test-key");
 		const discovered = { ...model("remote-only"), provider: "openai" };

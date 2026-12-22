@@ -131,7 +131,7 @@ dgpt
 - **Claude 요청**: `<gateway>`(`/v1` 제외) 기반 Anthropic Messages API(`/v1/messages`)를 사용합니다. 실측 결과 D:GPT `/v1/messages`는 Claude 모델의 이미지 입력을 HTTP 400으로 거부하므로 기본 모달리티를 `["text"]`로 설정합니다.
 - **추론 모델 파라미터 정규화**: `reasoning: true`인 GPT 및 Claude 모델 요청에서는 `temperature` 파라미터를 자동으로 제거합니다.
 
-## 5. 무료 웹 검색 MCP (`exa`), 서브에이전트 및 확장 기능
+## 5. 무료 웹 검색 MCP (`exa`) 및 확장 기능
 
 ### 기본 Exa MCP
 
@@ -152,23 +152,6 @@ dgpt
 - 제공 도구: `mcp__exa__web_search_exa` (웹 검색), `mcp__exa__web_fetch_exa` (웹 페이지 본문 조회)
 - 제어 방법: 대화형 세션에서 `/mcp`로 비활성화하거나 노출 방식(`direct`, `codemode`, `deferred`)을 변경할 수 있으며, `dgpt mcp list`로 연결 상태를 점검합니다. 사용자가 `mcp.json`을 수정하거나 서버를 제거하면 이후 실행에서 덮어쓰지 않습니다.
 - 오프라인 실행(`--offline`, `PI_OFFLINE=1`)이나 `--no-mcp`, `--no-extensions` 옵션 사용 시에는 `mcp.json`을 생성하지 않습니다.
-
-### 서브에이전트
-
-[`@tintinweb/pi-subagents`](https://github.com/tintinweb/pi-subagents) 확장을 내장해, 독립된 세션의 에이전트에게 작업을 나눠 맡길 수 있습니다. 별도 설치 없이 대화에서 요청합니다.
-
-```text
-서브에이전트 두 개를 병렬로 써서 하나는 src/auth의 버그를 검토하고, 하나는 빠진 테스트를 정리해 줘.
-```
-
-- **실행 조건**: 사용자가 서브에이전트, 위임, 병렬 작업을 요청할 때만 실행하도록 모델에 안내합니다. 에이전트마다 모델 요청이 따로 발생하므로 사용량이 그만큼 늘어납니다.
-- **기본 정책**: 동시 실행 3개, 위임 깊이 1단계(서브에이전트가 다시 서브에이전트를 만들지 않음), 모델은 현재 세션의 모델을 사용합니다.
-- **기본 에이전트**: `general-purpose`(모든 도구), `Explore`(읽기 전용 코드 탐색), `Plan`(읽기 전용 계획 수립)
-- **관리**: `/agents`에서 실행 중인 에이전트, 에이전트 종류, 워크플로, 예약 작업, 설정을 확인합니다. 설정은 `~/.dgpt/agent/subagents.json`에 저장됩니다.
-- **사용자 정의**: `~/.dgpt/agent/agents/<이름>.md`(전체) 또는 `.dgpt/agents/<이름>.md`(프로젝트)에 만듭니다. 프로젝트의 에이전트 파일은 프로젝트를 신뢰한 경우에만 읽습니다.
-- **비활성화**: `settings.json`에 `"extensions": ["-builtin:subagents"]`를 추가합니다. 원본 확장을 `dgpt install`로 설치하면 내장 확장 대신 그것을 사용합니다.
-
-설정 항목과 에이전트 파일 형식은 [Subagents 문서(영문)](../packages/coding-agent/docs/subagents.md)를 참고합니다.
 
 ### 패키지 및 확장 설치
 

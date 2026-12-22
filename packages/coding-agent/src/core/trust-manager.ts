@@ -36,15 +36,7 @@ const TRUST_REQUIRING_PROJECT_CONFIG_RESOURCES = [
 	"themes",
 	"SYSTEM.md",
 	"APPEND_SYSTEM.md",
-	// Read by the built-in subagents extension.
-	"agents",
-	"workflows",
-	"subagents.json",
-	"agent-tool-description.md",
 ] as const;
-
-/** Read by the built-in subagents extension from the project's `.agents` directory, not from its ancestors. */
-const TRUST_REQUIRING_SHARED_AGENT_RESOURCES = ["agents", "workflows"] as const;
 
 function normalizeCwd(cwd: string): string {
 	return canonicalizePath(resolvePath(cwd));
@@ -205,13 +197,6 @@ export function hasTrustRequiringProjectResources(cwd: string): boolean {
 
 	const configDir = join(currentDir, CONFIG_DIR_NAME);
 	if (TRUST_REQUIRING_PROJECT_CONFIG_RESOURCES.some((entry) => existsSync(join(configDir, entry)))) {
-		return true;
-	}
-	const sharedAgentsDir = join(currentDir, ".agents");
-	if (
-		!pathsEqual(currentDir, homeDir) &&
-		TRUST_REQUIRING_SHARED_AGENT_RESOURCES.some((entry) => existsSync(join(sharedAgentsDir, entry)))
-	) {
 		return true;
 	}
 

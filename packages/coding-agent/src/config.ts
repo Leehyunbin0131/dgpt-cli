@@ -508,21 +508,6 @@ export function getInteractiveAssetsDir(): string {
 	return join(packageDir, srcOrDist, "modes", "interactive", "assets");
 }
 
-/**
- * Get path to the files the built-in subagents extension ships next to its code (workflow skill, license).
- * - For Bun binary: subagents/ next to executable
- * - For Node.js (dist/): dist/extensions/subagents/
- * - For source (src/): src/extensions/subagents/
- */
-export function getSubagentsAssetsDir(): string {
-	if (isBunBinary) {
-		return join(getPackageDir(), "subagents");
-	}
-	const packageDir = getPackageDir();
-	const srcOrDist = existsSync(join(packageDir, "src")) ? "src" : "dist";
-	return join(packageDir, srcOrDist, "extensions", "subagents");
-}
-
 /** Get path to a bundled interactive asset */
 export function getBundledInteractiveAssetPath(name: string): string {
 	return join(getInteractiveAssetsDir(), name);

@@ -28,11 +28,11 @@
 > [!NOTE]
 > 본 프로젝트는 대구대학교 및 운영사의 공식 배포물이 아닌 비공식 오픈소스 도구이며, 터미널 코딩 에이전트 [Pi](https://github.com/earendil-works/pi)의 공개 npm 패키지에 D:GPT 연결을 더해 만들었습니다.
 
-D:GPT CLI(`dgpt`)는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu.ac.kr`)를 터미널에서 바로 사용할 수 있는 코딩 에이전트입니다. 단일 개인 API 키(`sk-dgpt-...`)로 내장 **GPT**(13종)와 **Claude**(8종) 모델을 전환하며 코드 분석·편집, 명령 실행, 무료 웹 검색(Exa MCP)까지 수행합니다.
+D:GPT CLI(`dgpt`)는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu.ac.kr`)를 터미널에서 바로 사용할 수 있는 코딩 에이전트입니다. 단일 개인 API 키로 내장 **GPT**(13종)와 **Claude**(8종) 모델을 전환하며 코드 분석·편집, 명령 실행, 무료 웹 검색(Exa MCP)까지 수행합니다.
 
 ## 시작하기
 
-사전 빌드된 단일 실행 바이너리는 Node.js 설치 없이 바로 사용할 수 있으며, D:GPT 포털의 **API키관리** 메뉴에서 발급한 개인 API 키만 준비하면 됩니다. 화면 캡처와 함께 단계별로 따라 하려면 [빠른 시작 가이드 (PDF)](docs/dgpt-quickstart.ko.pdf)를 참고합니다.
+사전 빌드된 단일 실행 바이너리는 Node.js 설치 없이 바로 사용할 수 있으며, [D:GPT 포털](https://gpt.daegu.ac.kr)의 **API키관리** 메뉴에서 발급한 개인 API 키만 준비하면 됩니다. 화면 캡처와 함께 단계별로 따라 하려면 [빠른 시작 가이드 (PDF)](docs/dgpt-quickstart.ko.pdf)를 참고합니다.
 
 ### 1. 설치
 
@@ -102,7 +102,7 @@ dgpt --version
 dgpt auth login dgpt
 
 # 방법 2: 환경 변수로 지정
-export DGPT_API_KEY="sk-dgpt-..."
+export DGPT_API_KEY="발급받은 API 키"
 
 # 프로젝트 디렉터리에서 실행
 cd /path/to/project

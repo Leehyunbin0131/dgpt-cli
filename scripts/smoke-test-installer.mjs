@@ -109,10 +109,10 @@ async function run(command, args, options = {}) {
 
 /** The version the release was built from; `dgpt --version` must print exactly this. */
 function readExpectedVersion() {
-	const manifest = JSON.parse(readFileSync(join(repoRoot, "packages", "coding-agent", "package.json"), "utf8"));
+	const manifest = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
 	const version = manifest.version;
 	if (typeof version !== "string" || !/^\d+\.\d+\.\d+/.test(version) || version === "0.0.0") {
-		throw new Error(`packages/coding-agent/package.json has no usable version: ${JSON.stringify(version)}`);
+		throw new Error(`package.json has no usable version: ${JSON.stringify(version)}`);
 	}
 	return version;
 }

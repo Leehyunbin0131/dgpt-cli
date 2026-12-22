@@ -29,7 +29,7 @@
         let
           pkgs = import (nixpkgsFor system) { inherit system; };
         in
-        pkgs.callPackage ./nix/package.nix { source = self; };
+        pkgs.callPackage ./nix/package.nix { };
     in
     {
       packages = forAllSystems (system: {
@@ -51,7 +51,7 @@
       });
 
       overlays.default = final: _previous: {
-        dgpt = final.callPackage ./nix/package.nix { source = self; };
+        dgpt = final.callPackage ./nix/package.nix { };
       };
     };
 }

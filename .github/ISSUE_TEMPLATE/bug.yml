@@ -1,45 +1,42 @@
-name: Bug Report
-description: Report something that's broken
+name: 버그 신고 (Bug report)
+description: D:GPT CLI가 제대로 동작하지 않을 때
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        **Before you start:** Read [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/main/CONTRIBUTING.md).
+        API 키, 대화 내용 같은 개인정보는 지우고 올려 주세요. 신고 내용은 공개됩니다.
 
-        New issues from new contributors are auto-closed by default. Maintainers review auto-closed issues daily. Issues that do not meet the quality bar in [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/main/CONTRIBUTING.md) will not be reopened or receive a reply.
-
-        Keep this short. If it doesn't fit on one screen, it's too long. Write in your own voice.
-
-        **Important:** before reporting an issue in core, please validate first with `pi -ne` that this is not caused by an extension you loaded.
+        직접 설치한 확장이 있다면 `dgpt -ne`(확장 없이 실행)에서도 같은 문제가 생기는지 먼저 확인해 주세요.
 
   - type: textarea
     id: description
     attributes:
-      label: What happened?
-      description: Be specific. Include error messages if any.
+      label: 어떤 문제가 있나요?
+      description: 오류 메시지가 있으면 그대로 붙여 주세요.
     validations:
       required: true
 
   - type: textarea
     id: repro
     attributes:
-      label: Steps to reproduce
-      description: Minimal steps to trigger the bug.
+      label: 다시 일으키는 방법
+      description: 문제가 생길 때까지 실행한 명령과 입력을 순서대로 적어 주세요.
     validations:
       required: true
-
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected behavior
-    validations:
-      required: false
 
   - type: input
     id: version
     attributes:
-      label: Version
-      description: e.g. 0.49.0
+      label: 버전
+      description: "`dgpt --version` 출력"
     validations:
-      required: false
+      required: true
+
+  - type: input
+    id: platform
+    attributes:
+      label: 운영체제와 터미널
+      description: 예) Windows 11, Windows Terminal
+    validations:
+      required: true

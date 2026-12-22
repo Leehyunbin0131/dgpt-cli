@@ -1,27 +1,27 @@
 # D:GPT CLI (`dgpt`) 사용자 및 아키텍처 가이드
 
-본 문서는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu.ac.kr`)를 터미널 환경에서 활용할 수 있도록 [earendil-works/pi](https://github.com/earendil-works/pi) 기반으로 구성한 비공식 코딩 에이전트 CLI(`dgpt`)의 설치, 인증, 모델 라우팅, MCP 연동 및 문제 해결 절차를 설명합니다.
+본 문서는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu.ac.kr`)를 터미널에서 사용하는 비공식 코딩 에이전트 CLI(`dgpt`)의 구조, 설치, 인증, 모델 라우팅, MCP 연동 및 문제 해결 절차를 설명합니다.
 
 > 본 프로젝트는 대구대학교 및 운영사의 공식 배포물이 아닌 비공식 오픈소스 프로젝트입니다.
 
 ## 1. 아키텍처 개요
 
-`dgpt`는 단순 대화 래퍼가 아니라 모델 계층, 에이전트 루프, 코딩 도구 실행기, 세션 관리자를 포함한 코딩 에이전트 하네스입니다.
+`dgpt`는 터미널 코딩 에이전트 [Pi](https://github.com/earendil-works/pi)의 npm 패키지를 그대로 불러와 실행하고, 그 위에 D:GPT에 필요한 부분만 더한 프로그램입니다.
 
-- **모델 추상화 계층**(`packages/ai`): OpenAI Responses API, OpenAI Chat Completions API, Anthropic Messages API 어댑터와 `dgpt` 내장 프로바이더(`dgptProvider`)를 제공합니다.
-- **에이전트 루프 코어**(`packages/agent`): 모델 응답 수신, 도구 호출 실행, 실행 결과의 문맥 주입, 중단(`Esc`) 및 후속 메시지 큐잉을 제어합니다.
-- **코딩 에이전트 CLI**(`packages/coding-agent`): `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` 도구 실행기, 트리형 JSONL 세션 저장소, 자동 컴팩션(`/compact`), 확장·스킬·MCP 로더, 터미널 UI(`packages/tui`)를 통합합니다.
+- **Pi가 담당하는 부분**: 터미널 화면, 대화 진행, 도구 실행(`read`, `write`, `edit`, `bash` 등), 세션 저장, 자동 컴팩션(`/compact`), 확장·스킬·MCP
+- **이 저장소가 담당하는 부분**: D:GPT 연결(`src/dgpt-*.ts`), 웹 검색 기본 설정, `dgpt update`, 이름·로고·안내 문구, 설치 스크립트와 실행 파일 빌드
 
-## 2. 설정 격리 및 업스트림 분리
+Pi 패키지의 파일은 고치지 않습니다. Pi에 설정이 없는 부분(이름, 안내 문구, 프로바이더 목록 등)은 `src/pi-patches.ts`에 "이 문장을 이 문장으로"라는 목록으로 두고, Pi를 불러올 때(Node.js) 또는 실행 파일로 묶을 때(Bun) 적용합니다. Pi를 새 버전으로 올렸을 때 맞지 않는 항목이 있으면 테스트가 실패하면서 그 위치를 알려 줍니다.
 
-기존 `pi` 환경과 충돌하지 않도록 `packages/coding-agent/package.json`의 `piConfig`를 통해 실행 파일과 저장 경로를 분리했습니다.
+## 2. 설정 격리 및 Pi와의 차이
 
 - **명령어 이름**: `dgpt`
-- **표시 제목 및 로고**: `D:GPT` (Apple Terminal 이외의 환경에서는 좌상단에 하프블록 `D:` 픽셀 로고와 컬러 `D:GPT` 워드마크를 렌더링합니다)
-- **기본 설정 디렉터리**: `~/.dgpt/agent` (`auth.json`, `settings.json`, `mcp.json`, `models-store.json`, `sessions/`)
-- **업스트림 서비스 비활성화**(`upstreamServices: false`): `pi.dev` 업데이트, 버전 확인 알림, 원격 카탈로그 덮어쓰기, `/share`의 `pi.dev` 뷰어 링크를 비활성화했습니다.
+- **설정 디렉터리**: `~/.dgpt/agent` (`auth.json`, `settings.json`, `mcp.json`, `models-store.json`, `sessions/`). Pi의 `~/.pi`는 읽거나 쓰지 않습니다.
+- **프로바이더**: 내장 프로바이더는 D:GPT 하나입니다. `/login`은 바로 D:GPT API 키를 묻습니다. 다른 서비스가 필요하면 Pi와 같은 방법으로 `~/.dgpt/agent/models.json`이나 확장에 직접 추가할 수 있습니다.
+- **`pi.dev` 서비스**: 새 버전 알림, 원격 모델 카탈로그, `/share`의 뷰어 링크를 사용하지 않습니다. `/share`는 GitHub gist만 만듭니다.
+- **버그 신고**: 대화형 세션의 `/bug`는 D:GPT CLI가 아니라 **Pi 개발사(Earendil)** 로 보고서를 보냅니다. D:GPT CLI의 문제는 [이슈](https://github.com/Leehyunbin0131/dgpt-cli/issues)에 남겨 주세요.
 
-## 3. 설치, 빌드 및 인증
+## 3. 설치 및 인증
 
 화면 캡처와 함께 단계별로 따라 하려면 [빠른 시작 가이드 (PDF)](dgpt-quickstart.ko.pdf)를 참고하시기 바랍니다.
 
@@ -29,7 +29,7 @@
 
 - D:GPT 웹 포털의 **API키발급** 메뉴에서 발급한 개인 API 키(`sk-dgpt-...`)
 - **원라인 바이너리 설치**: 별도 런타임 불필요 (지원 플랫폼: macOS arm64/x64, Linux glibc x64/arm64, Windows x64/arm64)
-- **소스 빌드**: Node.js 22.19 이상 (검증 환경: Node.js 24.x, npm 11.x)
+- **소스 실행**: Node.js 22.19 이상
 
 ### 원라인 설치 (권장)
 
@@ -47,8 +47,8 @@ irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 |
 
 - **무결성 검증 및 안전 교체**: GitHub Releases의 `SHA256SUMS`로 아카이브 해시를 검증한 뒤 교체하며, 실패 시 이전 설치와 런처를 자동으로 복구합니다.
 - **기본 설치 경로**: macOS/Linux는 `~/.local/share/dgpt` 및 런처 `~/.local/bin/dgpt`, Windows는 `%LOCALAPPDATA%\dgpt`입니다.
-- **설치 옵션(환경 변수)**: `DGPT_VERSION`(기본 `latest`, 예: `v1.8.0`), `DGPT_INSTALL_DIR`, `DGPT_BIN_DIR`(Unix 전용), `DGPT_NO_MODIFY_PATH=1`(셸 프로파일/사용자 `PATH` 미변경).
-- musl 기반 Linux(Alpine 등)는 사전 빌드 바이너리가 glibc를 요구하므로 아래 소스 빌드를 사용합니다.
+- **설치 옵션(환경 변수)**: `DGPT_VERSION`(기본 `latest`, 예: `v2.0.0`), `DGPT_INSTALL_DIR`, `DGPT_BIN_DIR`(Unix 전용), `DGPT_NO_MODIFY_PATH=1`(셸 프로파일/사용자 `PATH` 미변경).
+- musl 기반 Linux(Alpine 등)는 사전 빌드 바이너리가 glibc를 요구하므로 아래 소스 실행 방법을 사용합니다.
 
 ### 업데이트
 
@@ -59,32 +59,23 @@ dgpt update --force  # 최신 버전이어도 다시 설치
 
 - GitHub의 최신 릴리즈가 현재 버전보다 높으면 내려받아 `SHA256SUMS`로 검증하고, 새 실행 파일이 정상 실행되는지 확인한 뒤 교체합니다. 교체에 실패하면 이전 버전으로 되돌립니다.
 - 설정과 세션(`~/.dgpt/agent`)은 변경하지 않습니다. 실행 중인 `dgpt`는 다시 시작해야 새 버전이 적용됩니다.
-- 위 원라인 설치로 설치한 경우에만 동작합니다. `v1.10.0` 이하 버전에는 이 명령이 없으므로 원라인 설치를 한 번 더 실행합니다. 소스 빌드는 `git pull` 후 다시 빌드합니다.
+- 위 원라인 설치로 설치한 경우에만 동작합니다. `v1.10.0` 이하 버전에는 이 명령이 없으므로 원라인 설치를 한 번 더 실행합니다. 소스로 실행 중이면 `git pull` 후 `npm ci --ignore-scripts`를 실행합니다.
 - 설치된 확장 패키지는 `dgpt update --extensions`로 업데이트합니다.
 - Windows에서는 실행 중이던 이전 `dgpt.exe`가 설치 폴더의 `.dgpt-update-*`에 남으며, 다음 업데이트 때 삭제됩니다.
 
-### 소스 빌드 및 실행
+### 소스에서 실행
+
+빌드 과정 없이 Node.js로 바로 실행합니다.
 
 ```bash
 git clone https://github.com/Leehyunbin0131/dgpt-cli.git
 cd dgpt-cli
-npm ci --ignore-scripts
-npm run hydrate:model-data
-npm run build:offline
-```
+npm ci --omit=dev --ignore-scripts
 
-빌드가 완료되면 번들 CLI(`node /절대경로/dgpt-cli/packages/coding-agent/dist/bundle/cli.js`)를 직접 실행하거나, 셸 별칭 또는 심볼릭 링크를 등록하여 `dgpt` 명령으로 호출합니다.
-
-```bash
-# 방법 A: 셸 별칭 등록 (~/.bashrc 또는 ~/.zshrc에 추가)
-alias dgpt="node $PWD/packages/coding-agent/dist/bundle/cli.js"
-
-# 방법 B: 로컬 bin 디렉터리에 심볼릭 링크 생성 (~/.local/bin이 PATH에 포함된 경우)
+# ~/.local/bin이 PATH에 있으면 dgpt 명령으로 등록
 mkdir -p ~/.local/bin
-ln -sf "$PWD/packages/coding-agent/dist/bundle/cli.js" ~/.local/bin/dgpt
-
-dgpt --help
-dgpt
+ln -s "$PWD/src/cli.ts" ~/.local/bin/dgpt
+dgpt --version
 ```
 
 ### 인증 설정
@@ -117,7 +108,7 @@ dgpt
 
 ### `GET /v1/models` 동기화 및 오프라인 캐시
 
-- 로그인 후 또는 온라인 시작 시 `<gateway>/v1/models`를 조회하여 현재 API 키가 사용할 수 있는 모델과 `input_modalities` 정보를 갱신합니다.
+- 로그인 후, 온라인 시작 시, `dgpt --list-models` 실행 시 `<gateway>/v1/models`를 조회하여 현재 API 키가 사용할 수 있는 모델과 `input_modalities` 정보를 갱신합니다. 새로 로그인한 키로 현재 모델을 쓸 수 없으면 다음 질문을 보낼 때 위 우선순위에 따라 바꾸고 알려 줍니다.
 - 실측 결과 D:GPT 게이트웨이의 `GET /v1/models`는 OpenAI GPT 모델 목록만 반환하고 Claude 모델을 생략합니다. 따라서 비어 있지 않은 응답에 `claude-*` 항목이 없을 때 내장 Claude 8종을 유지합니다. 응답이 명시적 빈 배열(`{"data": []}`)이면 허용 모델이 없는 것으로 처리하여 목록을 비웁니다.
 - 오프라인 캐시(`~/.dgpt/agent/models-store.json`)에는 원본 API 키를 저장하지 않으며, 게이트웨이 루트와 API 키의 SHA-256 지문(`scope`)으로 계정 간 캐시 혼용을 차단합니다.
 
@@ -163,33 +154,17 @@ dgpt list
 dgpt remove npm:<패키지명>
 ```
 
-## 6. 프로바이더 표시 범위 설정
-
-기본 실행에서는 `dgpt`를 최우선으로 두고 기존 타사 프로바이더(OpenAI, Anthropic, Gemini, OpenRouter, `llama.cpp`, 사용자 `models.json` 등)를 함께 표시합니다.
-
-- **D:GPT 전용 모드로 제한**: `~/.dgpt/agent/settings.json`에 `"enableOtherProviders": false`를 지정하거나 `export DGPT_PROVIDER_SCOPE=dgpt`를 설정합니다.
-- **일회성 전체 프로바이더 활성화**: 제한 설정이 적용된 상태에서 `dgpt --all-providers`를 전달하면 해당 실행에 한해 전체 프로바이더를 노출합니다.
-- **특정 프로바이더 조합 지정**: `export DGPT_PROVIDER_SCOPE="dgpt,openai"`처럼 쉼표로 구분해 지정할 수 있습니다.
-
-타사 프로바이더를 함께 사용하는 경우 아래와 같이 로그인합니다.
-
-```bash
-dgpt auth login openai
-
-# enableOtherProviders: false 또는 DGPT_PROVIDER_SCOPE 제한이 설정된 경우
-dgpt --all-providers auth login openai
-```
-
-## 7. 환경 변수 요약
+## 6. 환경 변수 요약
 
 - `DGPT_API_KEY`: D:GPT 개인 API 키(`sk-dgpt-...`)를 지정합니다.
 - `DGPT_API_BASE_URL`: 게이트웨이 기본 URL을 재정의합니다(기본값: `https://gpt-gw.daegu.ac.kr`). 끝의 `/` 및 `/v1`은 자동 정규화하며, 절대 `http(s)` URL만 허용하고 쿼리(`?`)와 프래그먼트(`#`)는 거부합니다.
 - `DGPT_CODING_AGENT_DIR`: 설정·인증·세션 디렉터리 경로를 재정의합니다(기본값: `~/.dgpt/agent`).
 - `DGPT_CODING_AGENT_SESSION_DIR`: 세션 JSONL 저장 경로를 재정의합니다.
-- `DGPT_PROVIDER_SCOPE`: 허용할 프로바이더 범위를 직접 지정합니다(`all` 또는 쉼표로 구분한 프로바이더 ID 목록, 예: `dgpt`).
-- `--all-providers` CLI 플래그 및 `~/.dgpt/agent/settings.json`의 `"enableOtherProviders"` 옵션(기본값: `true`)은 [6. 프로바이더 표시 범위 설정](#6-프로바이더-표시-범위-설정)을 참고합니다.
+- `PI_OFFLINE=1`: 시작할 때 네트워크를 사용하지 않습니다(`--offline`과 같음).
 
-## 8. 주요 오류 코드 및 문제 해결
+그 밖의 변수는 `dgpt --help`와 [Pi 환경 변수 문서](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/environment-variables.md)를 참고합니다.
+
+## 7. 주요 오류 코드 및 문제 해결
 
 - **401**(`authentication_error`): API 키가 유효하지 않거나 만료되었습니다. `/login` 또는 `dgpt auth login dgpt`로 키를 다시 등록합니다.
 - **402**(`insufficient_credit`): D:GPT 크레딧 또는 일일 한도가 소진되었습니다. 크레딧 충전 또는 일일 한도 초기화 후 재시도합니다.
@@ -198,50 +173,31 @@ dgpt --all-providers auth login openai
 - **429**(`rate_limited` / `insufficient_quota`): 일시적 속도 제한(`rate_limited`)은 자동 재시도 대상으로 분류하고, 영구 쿼터·결제 한도(`insufficient_quota`, `billing_hard_limit_reached`)는 비재시도 오류로 즉시 안내합니다.
 - **500 / 502 / 503**: 게이트웨이 또는 업스트림 오류입니다. 게이트웨이가 구조화된 업스트림 상태(예: `the upstream provider returned 400`)를 반환하면 `D:GPT gateway error (502: the upstream provider returned 400).` 형식으로 원인을 함께 표시합니다. 반복 발생 시 모델 전환(`/model`)이나 요청 크기 축소를 확인합니다.
 
-## 9. 권한 및 컨테이너 격리
+## 8. 권한 및 컨테이너 격리
 
 `dgpt`는 파일시스템, 프로세스, 네트워크, 자격 증명 접근을 제한하는 내장 권한 시스템을 두지 않으며, 기본적으로 실행한 사용자 프로세스의 권한으로 동작합니다.
 
-더 강한 실행 경계가 필요한 경우 [containerization.md](../packages/coding-agent/docs/containerization.md)에 정리된 격리 방식(Gondolin 마이크로 VM, Docker, OpenShell)을 적용할 수 있습니다. 해당 문서는 원 프로젝트(Pi) 기준이므로 내부의 `pi` 설치 명령 대신 본 저장소 빌드 결과물을 사용하고, 경로는 `~/.dgpt/agent`로 맞춰 적용합니다.
+더 강한 실행 경계가 필요한 경우 [Pi 컨테이너 문서](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/containerization.md)에 정리된 격리 방식(Gondolin 마이크로 VM, Docker, OpenShell)을 적용할 수 있습니다. 해당 문서는 Pi 기준이므로 `pi` 설치 명령 대신 위 설치 방법을 사용하고, 경로는 `~/.dgpt/agent`로 맞춰 적용합니다.
 
-## 10. 모노레포 패키지 구성 및 개발
+## 9. 개발 및 빌드
 
-### 공개 워크스페이스 패키지 (11종)
-
-이 모노레포는 `dgpt` CLI와 이를 지원하는 공개 워크스페이스 패키지 11종을 포함합니다.
-
-| 패키지 | 설명 |
+| 위치 | 내용 |
 | --- | --- |
-| **[@earendil-works/pi-coding-agent](../packages/coding-agent)** | `dgpt` 대화형 코딩 에이전트 CLI 및 세션 관리자 |
-| **[@earendil-works/pi-ai](../packages/ai)** | 통합 멀티 프로바이더 LLM API 및 `dgpt` 게이트웨이 프로바이더 |
-| **[@earendil-works/pi-agent-core](../packages/agent)** | 도구 호출·상태 관리를 담당하는 에이전트 런타임 |
-| **[@earendil-works/pi-schema](../packages/schema)** | `eval` 없이 동작하는 JSON Schema 검증기 |
-| **[@earendil-works/pi-mcp](../packages/mcp)** | 독립형 Model Context Protocol 클라이언트 |
-| **[@earendil-works/pi-tui](../packages/tui)** | diff 기반 렌더링(차분 렌더링) 터미널 UI 라이브러리 |
-| **[@earendil-works/pi-codemode](../packages/codemode)** | 도구 호출 전용 샌드박스 JavaScript 실행기 |
-| **[@earendil-works/pi-telemetry](../packages/telemetry)** | 벤더 중립 텔레메트리 계약 및 스키마 |
-| **[@earendil-works/pi-durable](../packages/durable)** | 영속 대화·작업·문서 런타임 |
-| **[@earendil-works/pi-env](../packages/env)** | Pi Durable용 SSH 기반 원격 실행 환경 런타임 |
-| **[@earendil-works/chord](../packages/chord)** | 프로세스 간 객체·문서·플러그인 런타임 |
-
-### 개발 및 검증 명령
+| `src/cli.ts`, `src/main.ts` | Node.js 시작 파일, Pi 실행 |
+| `src/dgpt-*.ts` | D:GPT 프로바이더: 게이트웨이 주소와 모델 목록, 요청 변환, 오류 안내 |
+| `src/pi-patches.ts` | Pi에서 바꾸는 문구와 동작 목록 |
+| `src/self-update.ts`, `src/release.ts` | `dgpt update` |
+| `binary/`, `scripts/build-release.ts` | Bun 단일 실행 파일과 배포 아카이브 |
+| `nix/`, `flake.nix` | Nix 패키지 |
 
 ```bash
-npm run hydrate:model-data  # 로컬 모델 메타데이터 생성 (최초 1회 네트워크 필요)
-npm run build:offline       # 전체 패키지 및 CLI 번들 빌드
-npm run check               # Biome 자동 포맷·린트, 의존성·install-lock·import·entry-graph, TypeScript, browser-smoke 검사
-./test.sh                   # 격리된 환경에서 테스트 스위트 실행
-./pi-test.sh                # 소스에서 직접 CLI 실행
+npm ci --ignore-scripts
+npm run dgpt               # 소스에서 실행
+npm run check              # Biome 린트·포맷 검사, TypeScript 검사
+npm test                   # 전체 테스트 (모의 게이트웨이 사용, API 키 불필요)
+
+# 배포 아카이브 생성 (.bun-version의 Bun 필요). 플랫폼을 생략하면 현재 플랫폼만 만듭니다.
+npm run build -- release linux-x64 windows-x64
 ```
 
-### 단일 실행 바이너리 및 배포 아카이브 빌드
-
-단일 실행 바이너리 빌드는 Bun이 설치된 환경에서 저장소 루트 기준으로 실행합니다.
-
-```bash
-# 현재 플랫폼용 단일 실행 바이너리 생성 (선행 build:offline 필요, 출력: packages/coding-agent/dist/dgpt)
-npm --prefix packages/coding-agent run build:binary
-
-# 플랫폼별 배포 아카이브 생성 (이미 빌드했다면 --skip-build 추가)
-./scripts/build-binaries.sh --skip-install --skip-build --platform linux-x64
-```
+`vX.Y.Z` 태그를 올리면 GitHub Actions가 6개 플랫폼 아카이브를 만들고, Linux와 Windows에서 실행·설치·업데이트를 검사한 뒤 릴리즈를 게시합니다. Pi 버전을 올리는 절차는 [AGENTS.md](../AGENTS.md)를 참고합니다.

@@ -26,7 +26,7 @@
 </p>
 
 > [!NOTE]
-> 본 프로젝트는 대구대학교 및 운영사의 공식 배포물이 아닌 비공식 오픈소스 도구이며, [earendil-works/pi](https://github.com/earendil-works/pi)(이하 Pi)를 기반으로 제작했습니다.
+> 본 프로젝트는 대구대학교 및 운영사의 공식 배포물이 아닌 비공식 오픈소스 도구이며, 터미널 코딩 에이전트 [Pi](https://github.com/earendil-works/pi)의 공개 npm 패키지에 D:GPT 연결을 더해 만들었습니다.
 
 D:GPT CLI(`dgpt`)는 대구대학교 **D:GPT API Gateway**(`https://gpt-gw.daegu.ac.kr`)를 터미널에서 바로 사용할 수 있는 코딩 에이전트입니다. 단일 개인 API 키(`sk-dgpt-...`)로 내장 **GPT**(13종)와 **Claude**(8종) 모델을 전환하며 코드 분석·편집, 명령 실행, 무료 웹 검색(Exa MCP)까지 수행합니다.
 
@@ -50,7 +50,7 @@ irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 |
 
 위 스크립트로 설치한 경우 `dgpt update`로 최신 릴리즈로 업데이트할 수 있습니다(`v1.10.0` 이하에서는 위 설치 명령을 한 번 더 실행해야 합니다).
 
-GitHub Releases 바이너리를 `SHA256SUMS` 검증 후 설치하고 `PATH`를 자동 설정합니다. 설치 경로·버전 지정·소스 빌드(musl Linux 포함) 방법은 [설치, 빌드 및 인증 가이드](docs/dgpt-guide.ko.md#3-설치-빌드-및-인증)를 참고합니다.
+GitHub Releases 바이너리를 `SHA256SUMS` 검증 후 설치하고 `PATH`를 자동 설정합니다. 설치 경로·버전 지정·소스 실행(musl Linux 포함) 방법은 [설치 및 인증 가이드](docs/dgpt-guide.ko.md#3-설치-및-인증)를 참고합니다.
 
 <details>
 <summary>NixOS (Flake) 설치 방법</summary>
@@ -135,10 +135,11 @@ dgpt update
 - **단일 API 키로 GPT·Claude 통합 사용**: 키 하나로 내장 **GPT**(13종)와 **Claude**(8종) 모델을 `/model`에서 함께 선택합니다.
 - **모델 동기화 및 프로토콜 자동 처리**: 로그인·시작 시 현재 API 키에 허용된 모델을 자동 반영하며, 텍스트·이미지 입력과 게이트웨이 오류를 모델에 맞게 처리합니다.
 - **기본 무료 웹 검색 MCP(`exa`)**: 최초 온라인 실행 시 별도 API 키 없이 동작하는 Exa 원격 MCP를 자동 설정하며, `/mcp`에서 관리하거나 비활성화할 수 있습니다.
-- **독립 설정 환경**: 설정과 세션은 `~/.dgpt/agent`에 분리 저장하며, 원 프로젝트(`pi.dev`)의 업데이트·버전 확인·원격 카탈로그 덮어쓰기를 비활성화했습니다.
-- **확장성 및 타사 프로바이더 병행**: 확장 기능, 스킬, 프롬프트 템플릿, 테마, MCP와 함께 OpenAI·Anthropic 등 타사 LLM 프로바이더(`dgpt auth login openai` 등)를 병행해 사용할 수 있습니다.
+- **D:GPT 전용**: 다른 LLM 서비스의 로그인과 모델은 표시하지 않습니다. 로그인은 D:GPT API 키 하나로 끝납니다.
+- **독립 설정 환경**: 설정과 세션은 `~/.dgpt/agent`에 저장하므로 Pi를 함께 설치해도 섞이지 않습니다.
+- **확장성**: Pi의 확장 기능, 스킬, 프롬프트 템플릿, 테마, MCP를 그대로 사용할 수 있습니다.
 
-프로토콜 분기 규칙, 캐시 격리, 프로바이더 범위 제한, 환경 변수 및 오류 코드별 대응 절차는 [사용자 및 아키텍처 가이드](docs/dgpt-guide.ko.md)를 참고합니다.
+프로토콜 분기 규칙, 캐시 격리, 환경 변수 및 오류 코드별 대응 절차는 [사용자 및 아키텍처 가이드](docs/dgpt-guide.ko.md)를 참고합니다.
 
 ## 지원 모델
 
@@ -156,18 +157,16 @@ dgpt update
 
 ## 권한 안내
 
-`dgpt`는 파일시스템, 프로세스, 네트워크, 자격 증명 접근을 제한하는 내장 권한 시스템을 두지 않으며, 기본적으로 실행한 사용자 계정의 권한으로 동작합니다. 더 강한 실행 격리가 필요한 환경에서는 [권한 및 컨테이너 격리 가이드](docs/dgpt-guide.ko.md#9-권한-및-컨테이너-격리)를 참고해 마이크로 VM이나 컨테이너에서 실행합니다.
+`dgpt`는 파일시스템, 프로세스, 네트워크, 자격 증명 접근을 제한하는 내장 권한 시스템을 두지 않으며, 기본적으로 실행한 사용자 계정의 권한으로 동작합니다. 더 강한 실행 격리가 필요한 환경에서는 [권한 및 컨테이너 격리 가이드](docs/dgpt-guide.ko.md#8-권한-및-컨테이너-격리)를 참고해 마이크로 VM이나 컨테이너에서 실행합니다.
 
 ## 문서 및 개발
 
 - **[빠른 시작 가이드 (PDF)](docs/dgpt-quickstart.ko.pdf)**: 화면 캡처 기반의 초보자용 설치·실행 안내
-- **[사용자 및 아키텍처 가이드](docs/dgpt-guide.ko.md)**: 설치 옵션, 소스 빌드, 모델 라우팅, 환경 변수, 프로바이더 범위 설정, 오류 코드별 대응, [모노레포 패키지 구성 및 개발·검증 절차](docs/dgpt-guide.ko.md#10-모노레포-패키지-구성-및-개발)
-- **원 프로젝트(Pi) 확장 문서 (영문)**: [대화형 사용법](packages/coding-agent/docs/usage.md), [출력·JSON 모드](packages/coding-agent/docs/cli.md), [확장 기능](packages/coding-agent/docs/extensions.md), [스킬](packages/coding-agent/docs/skills.md), [프롬프트 템플릿](packages/coding-agent/docs/prompt-templates.md), [테마](packages/coding-agent/docs/themes.md), [MCP](packages/coding-agent/docs/mcp.md), [Pi 패키지](packages/coding-agent/docs/packages.md), [RPC](packages/coding-agent/docs/rpc.md), [TypeScript SDK](packages/coding-agent/docs/sdk.md) (예시의 `pi` 명령과 `~/.pi/agent` 경로는 `dgpt`와 `~/.dgpt/agent`로 치환하여 적용)
+- **[사용자 및 아키텍처 가이드](docs/dgpt-guide.ko.md)**: 설치 옵션, 모델 라우팅, 환경 변수, 오류 코드별 대응, [개발 및 빌드 절차](docs/dgpt-guide.ko.md#9-개발-및-빌드)
+- **Pi 문서 (영문)**: [대화형 사용법](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/usage.md), [출력·JSON 모드](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md), [확장 기능](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md), [스킬](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md), [프롬프트 템플릿](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/prompt-templates.md), [테마](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/themes.md), [MCP](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md), [Pi 패키지](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md), [RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) (예시의 `pi` 명령과 `~/.pi/agent` 경로는 `dgpt`와 `~/.dgpt/agent`로 바꿔 적용합니다)
 
 ## 라이선스
 
-본 프로젝트는 [earendil-works/pi](https://github.com/earendil-works/pi)(MIT License)를 포크해 제작했습니다.
-
-- **본 저장소의 추가·수정 코드 및 배포**: [Blue Oak Model License 1.0.0](LICENSE)(`BlueOak-1.0.0`)
-- **원 프로젝트(Pi) 코드**: [MIT License](LICENSE-MIT)(`Copyright (c) 2026 Earendil Inc.` 저작권 고지 보존)
+- **본 저장소의 코드**: [Blue Oak Model License 1.0.0](LICENSE)(`BlueOak-1.0.0`)
+- **함께 배포되는 Pi 패키지와 본 저장소에 옮겨 온 Pi 코드**: [MIT License](LICENSE-MIT)(`Copyright (c) 2026 Earendil Inc.`)
 - **PR 기여**: 본 저장소에 제출되는 코드 기여는 Blue Oak Model License 1.0.0으로 라이선스하는 데 동의한 것으로 간주합니다.

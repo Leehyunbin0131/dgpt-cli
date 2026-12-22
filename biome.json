@@ -41,6 +41,5 @@
 			"!packages/coding-agent/src/extensions/subagents/**/*",
 			"!!apps"
 		]
-	},
-	"plugins": ["./scripts/biome/model-type-comparison.grit"]
+	}
 }

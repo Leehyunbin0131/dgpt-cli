@@ -65,3 +65,17 @@ test("fails when an entry was removed from a released section", (t) => {
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /- - Fixed the first bug/);
 });
+
+test("ignores sections of versions newer than the tag, but not changes below them", (t) => {
+	const root = releasedRepository(t);
+	const newer = "## [1.10.0] - 2026-02-01\n\n### Added\n\n- Added by a merged release\n";
+	writeChangelog(root, `# Changelog\n\n## [Unreleased]\n\n${newer}\n${RELEASED}`);
+	const merged = check(root);
+	assert.equal(merged.status, 0, merged.stderr);
+
+	writeChangelog(root, `# Changelog\n\n## [Unreleased]\n\n${newer}\n${RELEASED}- Fixed a later bug\n`);
+	const changed = check(root);
+	assert.equal(changed.status, 1);
+	assert.match(changed.stderr, /\+ \[1\.0\.0\] - Fixed a later bug/);
+	assert.doesNotMatch(changed.stderr, /Added by a merged release/);
+});

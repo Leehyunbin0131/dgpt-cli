@@ -1,13 +1,12 @@
 {
-  description = "Pi coding agent";
+  description = "D:GPT CLI for Daegu University's API gateway";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # nixpkgs unstable no longer supports Intel macOS. Keep using the final
-    # Darwin branch that does so for pi's x86_64-darwin package.
+    # Darwin branch that does so for the x86_64-darwin package.
     nixpkgs-darwin-x64.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
-
   };
 
   outputs =
@@ -34,21 +33,25 @@
     in
     {
       packages = forAllSystems (system: {
-        default = packageFor system;
-        pi = packageFor system;
+        default = self.packages.${system}.dgpt;
+        dgpt = packageFor system;
       });
 
       apps = forAllSystems (system: {
-        default = {
+        default = self.apps.${system}.dgpt;
+        dgpt = {
           type = "app";
-          program = "${self.packages.${system}.default}/bin/pi";
-          meta.description = "Pi coding agent";
+          program = nixpkgs.lib.getExe self.packages.${system}.dgpt;
+          meta.description = self.packages.${system}.dgpt.meta.description;
         };
-        pi = self.apps.${system}.default;
+      });
+
+      checks = forAllSystems (system: {
+        inherit (self.packages.${system}) dgpt;
       });
 
       overlays.default = final: _previous: {
-        pi = final.callPackage ./nix/package.nix { source = self; };
+        dgpt = final.callPackage ./nix/package.nix { source = self; };
       };
     };
 }

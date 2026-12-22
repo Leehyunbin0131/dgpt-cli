@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ChatModel } from "../catalog/define.ts";
 import { hydrateModelCatalog } from "../scripts/hydrate-model-catalog.ts";
 import {
 	createModelDataManifest,
@@ -117,6 +118,50 @@ describe("published model catalog hydration", () => {
 		expect(readModelDataStructure(packageRoot)).toEqual({
 			"test-provider": { "chat:model-a": "openai-completions", "chat:model-b": "anthropic-messages" },
 		});
+	});
+
+	it("builds D:GPT from a pinned upstream catalog without inheriting vendor endpoint settings", () => {
+		const { packageRoot, dataDir, values } = createFixture();
+		writeFileSync(
+			join(packageRoot, "src", "models.generated.ts"),
+			'import { DGPT_CLASSIFIER_MODELS, DGPT_IMAGE_MODELS, DGPT_MODELS } from "./providers/dgpt.models.ts";\n',
+		);
+		const catalogPath = join(packageRoot, "catalog.json");
+		const model = {
+			...chatModel(values),
+			input: ["text", "image"],
+			inputLimits: { maxRequestBytes: 512 * 1024 * 1024 },
+			compat: { supportsStrictTools: true },
+			promptCache: { short: 300 },
+		};
+		writeFileSync(
+			catalogPath,
+			JSON.stringify({
+				openai: [{ ...model, id: "gpt-5", provider: "openai", api: "openai-responses" }],
+				anthropic: [{ ...model, id: "claude-opus-5", provider: "anthropic", api: "anthropic-messages" }],
+			}),
+		);
+
+		hydrateModelCatalog(packageRoot, catalogPath);
+		const data: Record<string, Record<string, ChatModel>> = JSON.parse(
+			readFileSync(join(dataDir, "dgpt.json"), "utf8"),
+		);
+		expect(data["openai-responses"]["chat:gpt-5"]).toMatchObject({
+			provider: "dgpt",
+			baseUrl: "https://gpt-gw.daegu.ac.kr/v1",
+			contextWindow: 1000,
+			inputLimits: { maxRequestBytes: 10 * 1024 * 1024 },
+		});
+		const claude = data["anthropic-messages"]["chat:claude-opus-5"];
+		expect(claude).toMatchObject({
+			provider: "dgpt",
+			baseUrl: "https://gpt-gw.daegu.ac.kr",
+			input: ["text"],
+			compat: { forceAdaptiveThinking: true },
+		});
+		expect(claude.compat).not.toHaveProperty("supportsStrictTools");
+		expect(claude).not.toHaveProperty("promptCache");
+		expect(data["openai-responses"]["chat:gpt-6-sol"]).toBeDefined();
 	});
 
 	it("keys chat and image models with the same id separately", () => {

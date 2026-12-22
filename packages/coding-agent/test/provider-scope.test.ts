@@ -114,7 +114,7 @@ describe("built-in extensions", () => {
 		vi.stubEnv(ENV_PROVIDER_SCOPE, "dgpt");
 		const scoped = getBuiltInExtensions().map((extension) => extension.name);
 		expect(scoped).not.toContain("llama.cpp");
-		expect(scoped).toEqual(["codemode", "tool-search", "mcp", "subagents"]);
+		expect(scoped).toEqual(["codemode", "tool-search", "mcp"]);
 
 		vi.stubEnv(ENV_PROVIDER_SCOPE, "all");
 		expect(getBuiltInExtensions().map((extension) => extension.name)).toEqual([
@@ -122,7 +122,6 @@ describe("built-in extensions", () => {
 			"codemode",
 			"tool-search",
 			"mcp",
-			"subagents",
 		]);
 	});
 

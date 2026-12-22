@@ -66,20 +66,6 @@ describe("ProjectTrustStore", () => {
 		}
 	});
 
-	it.each([
-		[CONFIG_DIR_NAME, "agents"],
-		[CONFIG_DIR_NAME, "workflows"],
-		[CONFIG_DIR_NAME, "subagents.json"],
-		[CONFIG_DIR_NAME, "agent-tool-description.md"],
-		[".agents", "agents"],
-		[".agents", "workflows"],
-	])("requires trust for the subagents extension's %s/%s", (directory, name) => {
-		mkdirSync(join(cwd, directory), { recursive: true });
-		expect(hasTrustRequiringProjectResources(cwd)).toBe(false);
-		mkdirSync(join(cwd, directory, name));
-		expect(hasTrustRequiringProjectResources(cwd)).toBe(true);
-	});
-
 	// Regression test for https://github.com/earendil-works/pi/issues/10488
 	it("ignores the user .agents/skills dir when HOME differs only by case on Windows", () => {
 		const originalHome = process.env.HOME;

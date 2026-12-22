@@ -99,10 +99,6 @@
             {
               "title": "Connect MCP Servers",
               "path": "mcp.md"
-            },
-            {
-              "title": "Use Subagents",
-              "path": "subagents.md"
             }
           ]
         },

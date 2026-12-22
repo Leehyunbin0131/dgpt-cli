@@ -48,9 +48,47 @@ Windows(PowerShell 5.1+ / PowerShell 7+, x64/arm64):
 irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 | iex
 ```
 
-설치 후에는 `dgpt update`로 최신 릴리즈로 업데이트할 수 있습니다(`v1.10.0` 이하에서는 위 설치 명령을 한 번 더 실행해야 합니다).
+위 스크립트로 설치한 경우 `dgpt update`로 최신 릴리즈로 업데이트할 수 있습니다(`v1.10.0` 이하에서는 위 설치 명령을 한 번 더 실행해야 합니다).
 
 GitHub Releases 바이너리를 `SHA256SUMS` 검증 후 설치하고 `PATH`를 자동 설정합니다. 설치 경로·버전 지정·소스 빌드(musl Linux 포함) 방법은 [설치, 빌드 및 인증 가이드](docs/dgpt-guide.ko.md#3-설치-빌드-및-인증)를 참고합니다.
+
+#### NixOS (Flake)
+
+`nix-command`와 `flakes`가 활성화된 x86_64 또는 aarch64 환경에서 사용할 수 있습니다. Node.js와 검색·클립보드 도구는 패키지에 포함되며 `nix-ld` 설정은 필요 없습니다.
+
+```bash
+# 설치 없이 실행
+nix run github:Leehyunbin0131/dgpt-cli -- --help
+
+# 사용자 프로필에 설치
+nix profile add github:Leehyunbin0131/dgpt-cli#dgpt
+dgpt --version
+```
+
+시스템에 선언적으로 설치하려면 기존 NixOS Flake에 `dgpt-cli` 입력과 패키지를 추가합니다. 아래 예시의 `myhost`와 `system`은 사용 중인 설정에 맞춥니다.
+
+```nix
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.dgpt-cli.url = "github:Leehyunbin0131/dgpt-cli";
+
+  outputs = { nixpkgs, dgpt-cli, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
+        ({ pkgs, ... }: {
+          environment.systemPackages = [
+            dgpt-cli.packages.${pkgs.stdenv.hostPlatform.system}.dgpt
+          ];
+        })
+      ];
+    };
+  };
+}
+```
+
+시스템 설정 디렉터리에서 `sudo nixos-rebuild switch --flake .#myhost`로 적용합니다. 업데이트할 때는 `nix flake update dgpt-cli`를 실행한 뒤 다시 적용합니다. 사용자 프로필로 설치했다면 `nix profile list`에서 이름을 확인하고 `nix profile upgrade <이름>`을 사용합니다.
 
 ### 2. API 키 설정 및 실행
 
@@ -83,7 +121,7 @@ dgpt -p --model dgpt/claude-sonnet-5-5 "변경 사항을 3줄로 요약해 주�
 # 현재 API 키로 사용 가능한 모델 목록 조회
 dgpt --list-models
 
-# 최신 버전으로 업데이트
+# 설치 스크립트로 설치한 바이너리 업데이트
 dgpt update
 ```
 

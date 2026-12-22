@@ -3,6 +3,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildCatalog } from "../catalog/build.ts";
+import type { ChatModel } from "../catalog/define.ts";
+import dgpt from "../catalog/providers/dgpt.ts";
 import {
 	createModelDataManifest,
 	groupProviderModelData,
@@ -13,13 +16,11 @@ import {
 	validateModelDataDirectory,
 } from "./model-data.ts";
 
-type CatalogEntry = ModelCatalogEntry & Record<string, unknown>;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isCatalogEntry(value: unknown): value is CatalogEntry {
+function isCatalogEntry(value: unknown): value is ModelCatalogEntry {
 	return (
 		isRecord(value) &&
 		typeof value.type === "string" &&
@@ -27,6 +28,37 @@ function isCatalogEntry(value: unknown): value is CatalogEntry {
 		typeof value.api === "string" &&
 		value.api.length > 0
 	);
+}
+
+function providerEntries(catalog: Record<string, unknown>, provider: string): ModelCatalogEntry[] {
+	const models = catalog[provider];
+	if (models === undefined) throw new Error(`Model catalog is missing provider: ${provider}`);
+	if (!Array.isArray(models) || models.length === 0) {
+		throw new Error(`Model catalog has no typed model list for provider: ${provider}`);
+	}
+	if (!models.every(isCatalogEntry)) throw new Error(`Model catalog has an invalid entry for provider ${provider}`);
+	return models;
+}
+
+// pi.dev does not publish this fork's gateway. Reuse the local provider rules with the
+// pinned chat models, omitting settings that only apply to the vendors' own endpoints.
+function dgptEntries(catalog: Record<string, unknown>): ModelCatalogEntry[] {
+	const providers = ["openai", "anthropic"].map((id) => ({
+		id,
+		models: () =>
+			providerEntries(catalog, id)
+				.filter((model): model is ChatModel & { type: "chat" } => model.type === "chat")
+				.map(({ compat, inputLimits, promptCache, headers, ...model }) => model),
+	}));
+	const sources = {
+		modelsDev: {},
+		modelsDevDecisions: {},
+		openRouter: { chat: [], images: [], classifiers: [] },
+		aiGateway: { chat: [], classifiers: [] },
+		nvidiaModelIds: new Map<string, string>(),
+		radius: { chat: [], images: [], classifiers: [] },
+	};
+	return buildCatalog([...providers, dgpt], sources, true).dgpt.chat;
 }
 
 /**
@@ -45,16 +77,10 @@ export function hydrateModelCatalog(
 	const files: Record<string, string> = {};
 	const structure: ModelDataStructure = {};
 	for (const provider of readModelDataProviderIds(packageRoot)) {
-		const models = catalog[provider];
-		if (models === undefined) throw new Error(`Model catalog is missing provider: ${provider}`);
-		if (!Array.isArray(models) || models.length === 0) {
-			throw new Error(`Model catalog has no typed model list for provider: ${provider}`);
-		}
-		const entries: CatalogEntry[] = [];
-		for (const model of models) {
-			if (!isCatalogEntry(model)) throw new Error(`Model catalog has an invalid entry for provider ${provider}`);
-			entries.push(model);
-		}
+		const entries =
+			provider === dgpt.id && catalog[provider] === undefined
+				? dgptEntries(catalog)
+				: providerEntries(catalog, provider);
 		const grouped = groupProviderModelData(provider, entries);
 		structure[provider] = grouped.structure;
 		files[`${provider}.json`] = `${JSON.stringify(grouped.groups)}\n`;

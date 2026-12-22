@@ -21,6 +21,8 @@ export interface SubagentInfo {
   type: string;
   description: string;
   status: AgentRecord["status"];
+  /** The model the agent runs on, as `provider/id`. Omitted until its session has resolved one. */
+  model?: string;
   /** Nesting depth: a top-level agent is 1. */
   depth: number;
   /** The agent that spawned this one through its scoped `Agent` tool. */
@@ -91,6 +93,7 @@ export function toSubagentInfo(record: AgentRecord, now = Date.now()): SubagentI
     type: record.type,
     description: record.description,
     status: record.status,
+    ...(record.invocation?.modelId !== undefined ? { model: record.invocation.modelId } : {}),
     depth: record.depth ?? 1,
     ...(record.parentAgentId !== undefined ? { parentAgentId: record.parentAgentId } : {}),
     ...(record.workflowId !== undefined ? { workflowId: record.workflowId } : {}),

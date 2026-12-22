@@ -168,7 +168,8 @@ jobs:
           platform="$(node -p 'process.platform + "-" + process.arch')"
           mkdir extracted
           if [[ "${platform}" == win32-* ]]; then
-            unzip -q "release-assets/dgpt-windows-${platform#win32-}.zip" -d extracted
+            # The tar of Windows reads zip files, the one of Git Bash does not.
+            /c/Windows/System32/tar.exe -xf "release-assets/dgpt-windows-${platform#win32-}.zip" -C extracted
             binary="$(cygpath -m "${PWD}/extracted/dgpt.exe")"
           else
             tar -xzf "release-assets/dgpt-${platform}.tar.gz" -C extracted

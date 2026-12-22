@@ -96,9 +96,9 @@ export function getToolPath(tool: "fd" | "rg"): string | null {
 // shared egress IPs such as corporate proxies and CI runners. The web
 // endpoint answers with a redirect to the tagged release at no quota cost
 // and lives on the same origin as the binary download itself.
-export async function getLatestVersion(repo: string): Promise<string> {
+export async function getLatestVersion(repo: string, githubUrl = "https://github.com"): Promise<string> {
 	const response = await fetchWithRetry(
-		`https://github.com/${repo}/releases/latest`,
+		`${githubUrl}/${repo}/releases/latest`,
 		{
 			// GitHub gets pi's version and platform, not the client token only pi.dev requests carry.
 			headers: { "User-Agent": formatUserAgent({ userAgent: "detailed", version: VERSION, client: "" }) },
@@ -120,7 +120,7 @@ export async function getLatestVersion(repo: string): Promise<string> {
 		throw new Error(`Failed to resolve latest ${repo} release: HTTP ${response.status} without redirect`);
 	}
 
-	const tag = new URL(location, "https://github.com").pathname.split("/").pop();
+	const tag = new URL(location, githubUrl).pathname.split("/").pop();
 	if (!tag || !location.includes("/releases/tag/")) {
 		throw new Error(`Failed to resolve latest ${repo} release: unexpected redirect to ${location}`);
 	}
@@ -128,8 +128,8 @@ export async function getLatestVersion(repo: string): Promise<string> {
 }
 
 // Download a file from URL
-async function downloadFile(url: string, dest: string): Promise<void> {
-	const response = await fetchWithRetry(url, undefined, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
+export async function downloadFile(url: string, dest: string, timeoutMs = DOWNLOAD_TIMEOUT_MS): Promise<void> {
+	const response = await fetchWithRetry(url, undefined, { timeoutMs });
 
 	if (!response.ok) {
 		throw new Error(`Download failed with HTTP ${response.status}: ${url}`);
@@ -188,7 +188,7 @@ function runExtractionCommand(command: string, args: string[]): string | null {
 	return `${command}: ${formatSpawnFailure(result)}`;
 }
 
-function extractTarGzArchive(archivePath: string, extractDir: string, assetName: string): void {
+export function extractTarGzArchive(archivePath: string, extractDir: string, assetName: string): void {
 	const failure = runExtractionCommand("tar", ["xzf", archivePath, "-C", extractDir]);
 	if (failure) {
 		throw new Error(`Failed to extract ${assetName}: ${failure}`);
@@ -206,7 +206,7 @@ function getWindowsTarCommand(): string {
 	return "tar.exe";
 }
 
-function extractZipArchive(archivePath: string, extractDir: string, assetName: string): void {
+export function extractZipArchive(archivePath: string, extractDir: string, assetName: string): void {
 	const failures: string[] = [];
 
 	if (platform() === "win32") {

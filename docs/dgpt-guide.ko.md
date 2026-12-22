@@ -19,7 +19,7 @@
 - **명령어 이름**: `dgpt`
 - **표시 제목 및 로고**: `D:GPT` (Apple Terminal 이외의 환경에서는 좌상단에 하프블록 `D:` 픽셀 로고와 컬러 `D:GPT` 워드마크를 렌더링합니다)
 - **기본 설정 디렉터리**: `~/.dgpt/agent` (`auth.json`, `settings.json`, `mcp.json`, `models-store.json`, `sessions/`)
-- **업스트림 서비스 비활성화**(`upstreamServices: false`): `pi.dev` 자동 업데이트, 버전 확인 알림, 원격 카탈로그 덮어쓰기, `/share`의 `pi.dev` 뷰어 링크를 비활성화했습니다.
+- **업스트림 서비스 비활성화**(`upstreamServices: false`): `pi.dev` 업데이트, 버전 확인 알림, 원격 카탈로그 덮어쓰기, `/share`의 `pi.dev` 뷰어 링크를 비활성화했습니다.
 
 ## 3. 설치, 빌드 및 인증
 
@@ -49,6 +49,19 @@ irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 |
 - **기본 설치 경로**: macOS/Linux는 `~/.local/share/dgpt` 및 런처 `~/.local/bin/dgpt`, Windows는 `%LOCALAPPDATA%\dgpt`입니다.
 - **설치 옵션(환경 변수)**: `DGPT_VERSION`(기본 `latest`, 예: `v1.8.0`), `DGPT_INSTALL_DIR`, `DGPT_BIN_DIR`(Unix 전용), `DGPT_NO_MODIFY_PATH=1`(셸 프로파일/사용자 `PATH` 미변경).
 - musl 기반 Linux(Alpine 등)는 사전 빌드 바이너리가 glibc를 요구하므로 아래 소스 빌드를 사용합니다.
+
+### 업데이트
+
+```bash
+dgpt update          # 최신 릴리즈로 업데이트
+dgpt update --force  # 최신 버전이어도 다시 설치
+```
+
+- GitHub의 최신 릴리즈가 현재 버전보다 높으면 내려받아 `SHA256SUMS`로 검증하고, 새 실행 파일이 정상 실행되는지 확인한 뒤 교체합니다. 교체에 실패하면 이전 버전으로 되돌립니다.
+- 설정과 세션(`~/.dgpt/agent`)은 변경하지 않습니다. 실행 중인 `dgpt`는 다시 시작해야 새 버전이 적용됩니다.
+- 위 원라인 설치로 설치한 경우에만 동작합니다. `v1.10.0` 이하 버전에는 이 명령이 없으므로 원라인 설치를 한 번 더 실행합니다. 소스 빌드는 `git pull` 후 다시 빌드합니다.
+- 설치된 확장 패키지는 `dgpt update --extensions`로 업데이트합니다.
+- Windows에서는 실행 중이던 이전 `dgpt.exe`가 설치 폴더의 `.dgpt-update-*`에 남으며, 다음 업데이트 때 삭제됩니다.
 
 ### 소스 빌드 및 실행
 
@@ -118,7 +131,7 @@ dgpt
 - **Claude 요청**: `<gateway>`(`/v1` 제외) 기반 Anthropic Messages API(`/v1/messages`)를 사용합니다. 실측 결과 D:GPT `/v1/messages`는 Claude 모델의 이미지 입력을 HTTP 400으로 거부하므로 기본 모달리티를 `["text"]`로 설정합니다.
 - **추론 모델 파라미터 정규화**: `reasoning: true`인 GPT 및 Claude 모델 요청에서는 `temperature` 파라미터를 자동으로 제거합니다.
 
-## 5. 무료 웹 검색 MCP (`exa`) 및 확장 기능
+## 5. 무료 웹 검색 MCP (`exa`), 서브에이전트 및 확장 기능
 
 ### 기본 Exa MCP
 
@@ -139,6 +152,23 @@ dgpt
 - 제공 도구: `mcp__exa__web_search_exa` (웹 검색), `mcp__exa__web_fetch_exa` (웹 페이지 본문 조회)
 - 제어 방법: 대화형 세션에서 `/mcp`로 비활성화하거나 노출 방식(`direct`, `codemode`, `deferred`)을 변경할 수 있으며, `dgpt mcp list`로 연결 상태를 점검합니다. 사용자가 `mcp.json`을 수정하거나 서버를 제거하면 이후 실행에서 덮어쓰지 않습니다.
 - 오프라인 실행(`--offline`, `PI_OFFLINE=1`)이나 `--no-mcp`, `--no-extensions` 옵션 사용 시에는 `mcp.json`을 생성하지 않습니다.
+
+### 서브에이전트
+
+[`@tintinweb/pi-subagents`](https://github.com/tintinweb/pi-subagents) 확장을 내장해, 독립된 세션의 에이전트에게 작업을 나눠 맡길 수 있습니다. 별도 설치 없이 대화에서 요청합니다.
+
+```text
+서브에이전트 두 개를 병렬로 써서 하나는 src/auth의 버그를 검토하고, 하나는 빠진 테스트를 정리해 줘.
+```
+
+- **실행 조건**: 사용자가 서브에이전트, 위임, 병렬 작업을 요청할 때만 실행하도록 모델에 안내합니다. 에이전트마다 모델 요청이 따로 발생하므로 사용량이 그만큼 늘어납니다.
+- **기본 정책**: 동시 실행 3개, 위임 깊이 1단계(서브에이전트가 다시 서브에이전트를 만들지 않음), 모델은 현재 세션의 모델을 사용합니다.
+- **기본 에이전트**: `general-purpose`(모든 도구), `Explore`(읽기 전용 코드 탐색), `Plan`(읽기 전용 계획 수립)
+- **관리**: `/agents`에서 실행 중인 에이전트, 에이전트 종류, 워크플로, 예약 작업, 설정을 확인합니다. 설정은 `~/.dgpt/agent/subagents.json`에 저장됩니다.
+- **사용자 정의**: `~/.dgpt/agent/agents/<이름>.md`(전체) 또는 `.dgpt/agents/<이름>.md`(프로젝트)에 만듭니다. 프로젝트의 에이전트 파일은 프로젝트를 신뢰한 경우에만 읽습니다.
+- **비활성화**: `settings.json`에 `"extensions": ["-builtin:subagents"]`를 추가합니다. 원본 확장을 `dgpt install`로 설치하면 내장 확장 대신 그것을 사용합니다.
+
+설정 항목과 에이전트 파일 형식은 [Subagents 문서(영문)](../packages/coding-agent/docs/subagents.md)를 참고합니다.
 
 ### 패키지 및 확장 설치
 

@@ -237,8 +237,9 @@ jobs:
       # install.sh (Linux/macOS) or install.ps1 (Windows) against it with
       # DGPT_RELEASE_BASE_URL, DGPT_INSTALL_DIR, DGPT_BIN_DIR and
       # DGPT_NO_MODIFY_PATH=1, then checks that the installed `dgpt --version`
-      # prints the package version. Windows also covers "irm | iex", the user
-      # PATH registry value and a locked-file upgrade.
+      # prints the package version and `dgpt update --force` replaces the release.
+      # Windows also covers "irm | iex", the user PATH registry value and a
+      # locked-file upgrade.
       - name: Smoke-test installer end to end
         shell: bash
         run: node scripts/smoke-test-installer.mjs release-assets

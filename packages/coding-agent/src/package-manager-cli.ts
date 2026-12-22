@@ -43,6 +43,12 @@ import { hasTrustRequiringProjectResources, ProjectTrustStore } from "./core/tru
 import { spawnProcess, spawnProcessSync, waitForChildProcess } from "./utils/child-process.ts";
 import { canonicalizePath, getCwdRelativePath } from "./utils/paths.ts";
 import { getPiUserAgent } from "./utils/pi-user-agent.ts";
+import {
+	getInstallerCommand,
+	getInstallerManagedDir,
+	getLatestReleaseVersion,
+	installRelease,
+} from "./utils/release-self-update.ts";
 import { stripBom } from "./utils/text.ts";
 import { formatVersionCheckError, getLatestPiRelease, isNewerPackageVersion } from "./utils/version-check.ts";
 import {
@@ -757,6 +763,45 @@ async function getSelfUpdatePlan(force: boolean): Promise<SelfUpdatePlan> {
 	return { packageName, installSpec, version: latestRelease.version, shouldRun: false };
 }
 
+/** Update a distribution that publishes its releases on GitHub. */
+async function runReleaseSelfUpdate(configuredArgv: string[] | undefined, force: boolean): Promise<void> {
+	if (isOfflineModeEnabled()) {
+		console.log(chalk.yellow(`Skipped ${APP_NAME} update (offline mode)`));
+		return;
+	}
+	const installDir = getInstallerManagedDir();
+	if (!configuredArgv && !installDir) {
+		console.error(
+			chalk.red(`${APP_NAME} cannot update this installation: the ${APP_NAME} installer did not create it.`),
+		);
+		console.error(`Update it the way it was installed, or install the latest release with: ${getInstallerCommand()}`);
+		process.exitCode = 1;
+		return;
+	}
+	try {
+		const version = await getLatestReleaseVersion();
+		if (!force && !isNewerPackageVersion(version, VERSION)) {
+			console.log(chalk.green(`${APP_NAME} is already up to date (v${VERSION})`));
+			return;
+		}
+		if (configuredArgv) {
+			const installSpec = `${PACKAGE_NAME}@${version}`;
+			await runConfiguredSelfUpdate(configuredArgv, {
+				packageName: PACKAGE_NAME,
+				installSpec,
+				version,
+				shouldRun: true,
+			});
+			return;
+		}
+		if (installDir) await installRelease(installDir, version, (message) => console.log(chalk.dim(message)));
+		console.log(chalk.green(`Updated ${APP_NAME} from ${VERSION} to ${version}`));
+	} catch (error: unknown) {
+		console.error(chalk.red(`Error: Could not update ${APP_NAME}: ${formatVersionCheckError(error)}`));
+		process.exitCode = 1;
+	}
+}
+
 async function runSelfUpdate(command: SelfUpdateCommand): Promise<void> {
 	console.log(chalk.dim(`Updating ${APP_NAME} with ${command.display}...`));
 	for (const step of command.steps ?? [command]) {
@@ -1241,18 +1286,14 @@ export async function handlePackageCommand(
 					}
 				}
 				if (updateTargetIncludesSelf(target)) {
-					// Self-update resolves releases through pi.dev, which rebranded distributions do not use.
-					if (!UPSTREAM_SERVICES_ENABLED) {
-						console.log(
-							chalk.yellow(
-								`${APP_NAME} does not self-update; install updates from the dgpt-cli repository or package manager.`,
-							),
-						);
-						return true;
-					}
 					const configuredSelfUpdateArgv = getConfiguredSelfUpdateArgv(
 						settingsManager.getGlobalSettings().selfUpdateCommand,
 					);
+					// The paths below resolve releases through pi.dev, which rebranded distributions do not use.
+					if (!UPSTREAM_SERVICES_ENABLED) {
+						await runReleaseSelfUpdate(configuredSelfUpdateArgv, options.force);
+						return true;
+					}
 					// A configured command is explicit user intent, so it replaces the managed install path too.
 					const managedInstallRoot = configuredSelfUpdateArgv ? undefined : getActiveManagedInstallRoot();
 					if (managedInstallRoot && options.force) {

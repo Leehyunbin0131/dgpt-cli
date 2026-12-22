@@ -17,9 +17,8 @@
 let
   nodejs = nodejs_22;
   packageJson = lib.importJSON (source + "/packages/coding-agent/package.json");
-  # Lockfile root used by the pi.dev installer. It pins the coding agent's
-  # runtime dependency tree and is kept in sync with package-lock.json by
-  # `npm run check`.
+  pname = packageJson.piConfig.name;
+  # `npm run check` keeps the runtime dependency lock in sync with package-lock.json.
   installLock = source + "/packages/coding-agent/install-lock";
   modelCatalogPin = lib.importJSON ./model-catalog.json;
   modelCatalog = fetchurl {
@@ -30,7 +29,7 @@ let
   };
 
   workspacePackages = stdenv.mkDerivation {
-    pname = "pi-workspace-packages";
+    pname = "${pname}-workspace-packages";
     inherit (packageJson) version;
     src = source;
 
@@ -92,7 +91,7 @@ let
   };
 in
 stdenv.mkDerivation {
-  pname = "pi";
+  inherit pname;
   inherit (packageJson) version;
   src = installLock;
   inherit npmDeps;
@@ -106,7 +105,10 @@ stdenv.mkDerivation {
   ]
   ++ lib.optionals stdenv.hostPlatform.isLinux [ autoPatchelfHook ];
 
-  buildInputs = [ nodejs ] ++ lib.optionals stdenv.hostPlatform.isLinux [
+  buildInputs = [
+    nodejs
+  ]
+  ++ lib.optionals stdenv.hostPlatform.isLinux [
     stdenv.cc.cc.lib
     libxcb
   ];
@@ -117,15 +119,16 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/lib/pi" "$out/bin"
-    cp -R . "$out/lib/pi"
+    # npm's hidden lock references every build-time tarball in the Nix store.
+    rm -f node_modules/.package-lock.json
+    mkdir -p "$out/lib/${pname}" "$out/bin" "$out/share/licenses/${pname}"
+    cp -R . "$out/lib/${pname}"
+    cp ${source}/LICENSE ${source}/LICENSE-MIT "$out/share/licenses/${pname}/"
 
-    # The wrapper runs Pi with an absolute Node path. Node is only on PATH so Pi can
-    # find npm for package installs; append it so that shells started by the
-    # bash tool keep the user's node/npm (e.g. from mise or nvm). fd, ripgrep,
-    # and the clipboard tools are Pi's own dependencies and take precedence.
-    makeWrapper ${nodejs}/bin/node "$out/bin/pi" \
-      --add-flags "$out/lib/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js" \
+    # Append Node for npm installs so the bash tool keeps the user's node/npm.
+    # The CLI's search and clipboard tools take precedence.
+    makeWrapper ${nodejs}/bin/node "$out/bin/${pname}" \
+      --add-flags "$out/lib/${pname}/node_modules/${packageJson.name}/${packageJson.bin.${pname}}" \
       --suffix PATH : ${lib.makeBinPath [ nodejs ]} \
       --prefix PATH : ${
         lib.makeBinPath (
@@ -146,28 +149,34 @@ stdenv.mkDerivation {
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
-    test "$("$out/bin/pi" --version)" = "${packageJson.version}"
+    test "$("$out/bin/dgpt" --version)" = "${packageJson.version}"
+    DGPT_API_KEY=offline "$out/bin/dgpt" --offline --list-models > "$TMPDIR/models"
+    grep -Eq '^dgpt[[:space:]]+gpt-' "$TMPDIR/models"
+    grep -Eq '^dgpt[[:space:]]+claude-' "$TMPDIR/models"
     # Load host-platform TUI helpers directly so missing native dependencies
     # fail the build rather than silently disabling clipboard support.
     ${nodejs}/bin/node -e \
       "const fs = require('node:fs');
        const path = require('node:path');
-       const dir = '$out/lib/pi/node_modules/@earendil-works/pi-tui/native/' + process.platform + '/prebuilds/' + process.platform + '-' + process.arch;
+       const dir = '$out/lib/${pname}/node_modules/@earendil-works/pi-tui/native/' + process.platform + '/prebuilds/' + process.platform + '-' + process.arch;
        if (fs.existsSync(dir)) {
          for (const file of fs.readdirSync(dir)) {
            if (file.endsWith('.node')) require(path.join(dir, file));
          }
        }"
     ${nodejs}/bin/node -e \
-      "require('$out/lib/pi/node_modules/@silvia-odwyer/photon-node')"
+      "require('$out/lib/${pname}/node_modules/@silvia-odwyer/photon-node')"
     runHook postInstallCheck
   '';
 
   meta = {
-    description = packageJson.description;
-    homepage = "https://pi.dev";
-    license = lib.licenses.mit;
-    mainProgram = "pi";
+    description = "D:GPT CLI for Daegu University's API gateway";
+    homepage = "https://github.com/Leehyunbin0131/dgpt-cli";
+    license = with lib.licenses; [
+      mit
+      blueOak100
+    ];
+    mainProgram = pname;
     platforms = [
       "aarch64-darwin"
       "aarch64-linux"

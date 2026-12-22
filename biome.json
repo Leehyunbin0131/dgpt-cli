@@ -38,6 +38,7 @@
 			"!**/*.models.ts",
 			"!packages/mom/data/**/*",
 			"!!**/node_modules",
+			"!packages/coding-agent/src/extensions/subagents/**/*",
 			"!!apps"
 		]
 	},

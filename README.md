@@ -48,6 +48,8 @@ Windows(PowerShell 5.1+ / PowerShell 7+, x64/arm64):
 irm https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.ps1 | iex
 ```
 
+위 스크립트로 설치한 경우 `dgpt update`로 최신 릴리즈로 업데이트할 수 있습니다(`v1.10.0` 이하에서는 위 설치 명령을 한 번 더 실행해야 합니다).
+
 GitHub Releases 바이너리를 `SHA256SUMS` 검증 후 설치하고 `PATH`를 자동 설정합니다. 설치 경로·버전 지정·소스 빌드(musl Linux 포함) 방법은 [설치, 빌드 및 인증 가이드](docs/dgpt-guide.ko.md#3-설치-빌드-및-인증)를 참고합니다.
 
 #### NixOS (Flake)
@@ -118,16 +120,20 @@ dgpt -p --model dgpt/claude-sonnet-5-5 "변경 사항을 3줄로 요약해 주�
 
 # 현재 API 키로 사용 가능한 모델 목록 조회
 dgpt --list-models
+
+# 설치 스크립트로 설치한 바이너리 업데이트
+dgpt update
 ```
 
-대화형 세션에서는 `/model`(모델 전환), `/login`(API 키 등록), `/mcp`(MCP 서버 관리), `/compact`(대화 문맥 압축) 등의 슬래시 명령을 사용할 수 있습니다.
+대화형 세션에서는 `/model`(모델 전환), `/login`(API 키 등록), `/mcp`(MCP 서버 관리), `/agents`(서브에이전트 관리), `/compact`(대화 문맥 압축) 등의 슬래시 명령을 사용할 수 있습니다.
 
 ## 주요 특징
 
 - **단일 API 키로 GPT·Claude 통합 사용**: 키 하나로 내장 **GPT**(13종)와 **Claude**(8종) 모델을 `/model`에서 함께 선택합니다.
 - **모델 동기화 및 프로토콜 자동 처리**: 로그인·시작 시 현재 API 키에 허용된 모델을 자동 반영하며, 텍스트·이미지 입력과 게이트웨이 오류를 모델에 맞게 처리합니다.
 - **기본 무료 웹 검색 MCP(`exa`)**: 최초 온라인 실행 시 별도 API 키 없이 동작하는 Exa 원격 MCP를 자동 설정하며, `/mcp`에서 관리하거나 비활성화할 수 있습니다.
-- **독립 설정 환경**: 설정과 세션은 `~/.dgpt/agent`에 분리 저장하며, 원 프로젝트(`pi.dev`)의 자동 업데이트·버전 확인·원격 카탈로그 덮어쓰기를 비활성화했습니다.
+- **서브에이전트 내장**: "서브에이전트 두 개로 나눠서 검토해 줘"처럼 요청하면 독립된 세션의 에이전트가 작업을 나눠 처리합니다(기본 동시 실행 3개). 자세한 내용은 [서브에이전트](docs/dgpt-guide.ko.md#서브에이전트)를 참고합니다.
+- **독립 설정 환경**: 설정과 세션은 `~/.dgpt/agent`에 분리 저장하며, 원 프로젝트(`pi.dev`)의 업데이트·버전 확인·원격 카탈로그 덮어쓰기를 비활성화했습니다.
 - **확장성 및 타사 프로바이더 병행**: 확장 기능, 스킬, 프롬프트 템플릿, 테마, MCP와 함께 OpenAI·Anthropic 등 타사 LLM 프로바이더(`dgpt auth login openai` 등)를 병행해 사용할 수 있습니다.
 
 프로토콜 분기 규칙, 캐시 격리, 프로바이더 범위 제한, 환경 변수 및 오류 코드별 대응 절차는 [사용자 및 아키텍처 가이드](docs/dgpt-guide.ko.md)를 참고합니다.
@@ -154,7 +160,7 @@ dgpt --list-models
 
 - **[빠른 시작 가이드 (PDF)](docs/dgpt-quickstart.ko.pdf)**: 화면 캡처 기반의 초보자용 설치·실행 안내
 - **[사용자 및 아키텍처 가이드](docs/dgpt-guide.ko.md)**: 설치 옵션, 소스 빌드, 모델 라우팅, 환경 변수, 프로바이더 범위 설정, 오류 코드별 대응, [모노레포 패키지 구성 및 개발·검증 절차](docs/dgpt-guide.ko.md#10-모노레포-패키지-구성-및-개발)
-- **원 프로젝트(Pi) 확장 문서 (영문)**: [대화형 사용법](packages/coding-agent/docs/usage.md), [출력·JSON 모드](packages/coding-agent/docs/cli.md), [확장 기능](packages/coding-agent/docs/extensions.md), [스킬](packages/coding-agent/docs/skills.md), [프롬프트 템플릿](packages/coding-agent/docs/prompt-templates.md), [테마](packages/coding-agent/docs/themes.md), [MCP](packages/coding-agent/docs/mcp.md), [Pi 패키지](packages/coding-agent/docs/packages.md), [RPC](packages/coding-agent/docs/rpc.md), [TypeScript SDK](packages/coding-agent/docs/sdk.md) (예시의 `pi` 명령과 `~/.pi/agent` 경로는 `dgpt`와 `~/.dgpt/agent`로 치환하여 적용)
+- **원 프로젝트(Pi) 확장 문서 (영문)**: [대화형 사용법](packages/coding-agent/docs/usage.md), [출력·JSON 모드](packages/coding-agent/docs/cli.md), [확장 기능](packages/coding-agent/docs/extensions.md), [스킬](packages/coding-agent/docs/skills.md), [프롬프트 템플릿](packages/coding-agent/docs/prompt-templates.md), [테마](packages/coding-agent/docs/themes.md), [MCP](packages/coding-agent/docs/mcp.md), [서브에이전트](packages/coding-agent/docs/subagents.md), [Pi 패키지](packages/coding-agent/docs/packages.md), [RPC](packages/coding-agent/docs/rpc.md), [TypeScript SDK](packages/coding-agent/docs/sdk.md) (예시의 `pi` 명령과 `~/.pi/agent` 경로는 `dgpt`와 `~/.dgpt/agent`로 치환하여 적용)
 
 ## 라이선스
 
@@ -162,4 +168,5 @@ dgpt --list-models
 
 - **본 저장소의 추가·수정 코드 및 배포**: [Blue Oak Model License 1.0.0](LICENSE)(`BlueOak-1.0.0`)
 - **원 프로젝트(Pi) 코드**: [MIT License](LICENSE-MIT)(`Copyright (c) 2026 Earendil Inc.` 저작권 고지 보존)
+- **내장 서브에이전트 확장**: [@tintinweb/pi-subagents](https://github.com/tintinweb/pi-subagents) 0.27.0 기반, [MIT License](packages/coding-agent/src/extensions/subagents/LICENSE)(`Copyright (c) 2026 tintinweb`)
 - **PR 기여**: 본 저장소에 제출되는 코드 기여는 Blue Oak Model License 1.0.0으로 라이선스하는 데 동의한 것으로 간주합니다.

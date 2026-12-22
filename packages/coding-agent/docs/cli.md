@@ -284,6 +284,8 @@ Running `pi update` without a target updates Pi itself.
 
 Add `--force` to reinstall Pi when the selected update includes Pi.
 
+`dgpt update` downloads the latest D:GPT release from GitHub, verifies its SHA-256 checksum, and replaces the installed files. It works for installations created by `install.sh` or `install.ps1`. For others, such as a source checkout, it prints the installer command. Restart running sessions afterwards to use the new version. `DGPT_REPO` and `DGPT_GITHUB_BASE_URL` select another repository or GitHub host, as for the installer.
+
 `pi update` cannot update Pi when another package manager provides it, such as Nix. Update Pi with that package manager, for example `nix profile upgrade pi`. Package and model catalog updates still work.
 
 #### Custom update command

@@ -508,6 +508,21 @@ export function getInteractiveAssetsDir(): string {
 	return join(packageDir, srcOrDist, "modes", "interactive", "assets");
 }
 
+/**
+ * Get path to the files the built-in subagents extension ships next to its code (workflow skill, license).
+ * - For Bun binary: subagents/ next to executable
+ * - For Node.js (dist/): dist/extensions/subagents/
+ * - For source (src/): src/extensions/subagents/
+ */
+export function getSubagentsAssetsDir(): string {
+	if (isBunBinary) {
+		return join(getPackageDir(), "subagents");
+	}
+	const packageDir = getPackageDir();
+	const srcOrDist = existsSync(join(packageDir, "src")) ? "src" : "dist";
+	return join(packageDir, srcOrDist, "extensions", "subagents");
+}
+
 /** Get path to a bundled interactive asset */
 export function getBundledInteractiveAssetPath(name: string): string {
 	return join(getInteractiveAssetsDir(), name);
@@ -614,7 +629,7 @@ export const PACKAGE_NAME: string = pkg.name || "@earendil-works/pi-coding-agent
 export const APP_NAME: string = piConfigName || "pi";
 export const APP_TITLE: string = pkg.piConfig?.title || (piConfigName ? APP_NAME : "π");
 /**
- * Whether this build talks to upstream pi services (pi.dev version check and share viewer, self-update,
+ * Whether this build talks to upstream pi services (pi.dev version check, share viewer, self-update, and
  * remote changelog). Rebranded distributions set `piConfig.upstreamServices` to false.
  */
 export const UPSTREAM_SERVICES_ENABLED: boolean = pkg.piConfig?.upstreamServices !== false;

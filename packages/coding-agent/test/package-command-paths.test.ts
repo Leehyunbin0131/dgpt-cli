@@ -750,7 +750,7 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 	});
 
 	it.each([["update"], ["update", "--self"], ["update", "--all"]])(
-		"does not self-update when upstream services are disabled: %j",
+		"explains how to install the latest release when the installer did not create this installation: %j",
 		async (...args) => {
 			upstreamServices.enabled = false;
 			const fetchMock = vi.fn(async () => Response.json({ version: getNewerPatchVersion() }));
@@ -761,15 +761,51 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 			await expect(runPackageCommandDirectly(args)).resolves.toBeUndefined();
 
 			expect(fetchMock).not.toHaveBeenCalled();
-			const stdout = logSpy.mock.calls.map(([message]) => String(message)).join("\n");
-			expect(stdout).toContain(
-				`${APP_NAME} does not self-update; install updates from the dgpt-cli repository or package manager.`,
-			);
-			expect(stdout).not.toContain(`Updated ${APP_NAME} from`);
-			expect(errorSpy).not.toHaveBeenCalled();
-			expect(process.exitCode).toBeUndefined();
+			const stderr = errorSpy.mock.calls.map(([message]) => String(message)).join("\n");
+			expect(stderr).toContain(`${APP_NAME} cannot update this installation`);
+			expect(stderr).toContain("https://raw.githubusercontent.com/Leehyunbin0131/dgpt-cli/main/install.");
+			expect(logSpy.mock.calls.map(([message]) => String(message)).join("\n")).not.toContain("Updated");
+			expect(process.exitCode).toBe(1);
 		},
 	);
+
+	it("compares against the latest GitHub release when upstream services are disabled", async () => {
+		upstreamServices.enabled = false;
+		vi.stubEnv("PI_SELF_UPDATE_COMMAND", "dgpt-wrapper upgrade {version}");
+		const fetchMock = vi.fn(
+			async () =>
+				new Response(null, {
+					status: 302,
+					headers: { location: `https://github.com/Leehyunbin0131/dgpt-cli/releases/tag/v${VERSION}` },
+				}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+		await expect(runPackageCommandDirectly(["update"])).resolves.toBeUndefined();
+
+		expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+			"https://github.com/Leehyunbin0131/dgpt-cli/releases/latest",
+			expect.anything(),
+		);
+		expect(logSpy.mock.calls.map(([message]) => String(message)).join("\n")).toContain(
+			`${APP_NAME} is already up to date (v${VERSION})`,
+		);
+		expect(process.exitCode).toBeUndefined();
+	});
+
+	it("skips the self-update in offline mode when upstream services are disabled", async () => {
+		upstreamServices.enabled = false;
+		vi.stubEnv("PI_OFFLINE", "1");
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+		await expect(runPackageCommandDirectly(["update"])).resolves.toBeUndefined();
+
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(logSpy.mock.calls.map(([message]) => String(message)).join("\n")).toContain("offline mode");
+	});
 
 	it("allows explicit self-update checks when automatic version checks are disabled", async () => {
 		const previousSkipVersionCheck = process.env.PI_SKIP_VERSION_CHECK;

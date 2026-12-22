@@ -8,9 +8,12 @@
 - Added priority-based D:GPT default model selection (`pickDefaultDgptModel`) and post-`/login` model catalog reconciliation
 - Added a default free anonymous Exa web search MCP entry (`exa`: `https://mcp.exa.ai/mcp`) seeded into `~/.dgpt/agent/mcp.json` on first online CLI startup
 - Added a half-block pixel-art D:GPT startup logo and styled `D:GPT` wordmark
+- Added built-in subagents, from `@tintinweb/pi-subagents` 0.27.0: the `Agent` and `SubagentWorkflow` tools, `/agents`, and `@agent` mentions. By default agents start only when you ask for them, three run at once, and they do not start further agents. See [Subagents](docs/subagents.md)
+- Added `dgpt update`, which installs the latest GitHub release over an installation created by `install.sh` or `install.ps1` after verifying its checksum
 
 ### Changed
 
+- Project trust now also covers `agents`, `workflows`, `subagents.json`, and `agent-tool-description.md` in the project's config directory, and `agents` and `workflows` in its `.agents` directory
 - Rebranded the CLI binary and default config paths to `dgpt` (`D:GPT`, `~/.dgpt/agent`, `DGPT_CODING_AGENT_DIR`) via `piConfig` and disabled upstream `pi.dev` self-updates, version checks, remote catalog overlays, and share-viewer URLs when `upstreamServices` is `false`
 
 ## [1.10.0] - 2026-12-11

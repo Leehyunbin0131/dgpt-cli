@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // End-to-end installer smoke test: serve a release-assets directory over HTTP on
 // 127.0.0.1, run install.sh (macOS/Linux) or install.ps1 (Windows) against it,
-// then run the installed dgpt and require the exact package version.
+// then run the installed dgpt and require the exact package version. The same
+// server stands in for GitHub Releases, so the installed dgpt also updates itself.
 //
 // macOS/Linux also run dgpt through a symlink to the installed binary.
 // Windows also runs the advertised "irm <url> | iex" one-liner, checks that the
@@ -33,15 +34,21 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * Serve the files of `root` on an ephemeral 127.0.0.1 port, plus `extraFiles`
- * (URL path -> file path). Scripts are served as text, like
- * raw.githubusercontent.com does. Every requested URL path is appended to `requests`.
+ * (URL path -> file path) and `redirects` (URL path -> location). Scripts are
+ * served as text, like raw.githubusercontent.com does. Every requested URL path
+ * is appended to `requests`.
  */
-export async function startStaticServer(root, extraFiles = {}) {
+export async function startStaticServer(root, extraFiles = {}, redirects = {}) {
 	const base = resolve(root);
 	const requests = [];
 	const server = createServer((request, response) => {
 		const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
 		requests.push(pathname);
+		if (Object.hasOwn(redirects, pathname)) {
+			response.writeHead(302, { location: redirects[pathname] });
+			response.end();
+			return;
+		}
 		const extra = Object.hasOwn(extraFiles, pathname) ? extraFiles[pathname] : undefined;
 		const file = extra ?? resolve(base, `.${pathname}`);
 		if ((!extra && !file.startsWith(base + sep)) || !existsSync(file) || !statSync(file).isFile()) {
@@ -118,7 +125,60 @@ async function expectVersion(dgpt, expected, options, label) {
 	}
 }
 
-async function smokeUnix({ tempRoot, env, expected }) {
+/** The repository path the update test uses on the local server. */
+const releaseRepository = "smoke/dgpt-cli";
+
+/** The GitHub Releases URLs `dgpt update` requests, answered with the files of `assetsDir`. */
+function githubReleaseRoutes(assetsDir, version) {
+	const releases = `/${releaseRepository}/releases`;
+	const files = Object.fromEntries(
+		readdirSync(assetsDir).map((name) => [`${releases}/download/v${version}/${name}`, join(resolve(assetsDir), name)]),
+	);
+	return { files, redirects: { [`${releases}/latest`]: `${releases}/tag/v${version}` } };
+}
+
+/**
+ * `dgpt update` must recognize the current version, and with --force replace the
+ * release it is running from.
+ */
+async function smokeUpdate({ tempRoot, env, expected, server, dgpt, installDir }) {
+	const updateEnv = { ...env, DGPT_GITHUB_BASE_URL: server.url, DGPT_REPO: releaseRepository };
+	delete updateEnv.PI_OFFLINE;
+	const options = { env: updateEnv, cwd: tempRoot };
+
+	const current = await run(dgpt, ["update"], options);
+	if (!current.includes(`dgpt is already up to date (v${expected})`)) {
+		throw new Error("dgpt update did not recognize the current version");
+	}
+
+	// Twice: the second update also removes the executable Windows kept while the first one ran from it.
+	for (const round of ["update", "second update"]) {
+		// Only the old release holds this file.
+		const sentinel = join(installDir, "docs", "old-release-sentinel.md");
+		writeFileSync(sentinel, "old release\n");
+		const output = await run(dgpt, ["update", "--force"], options);
+		if (!output.includes(`Updated dgpt from ${expected} to ${expected}`)) {
+			throw new Error(`${round}: dgpt update --force did not report the update`);
+		}
+		await expectVersion(dgpt, expected, options, round);
+		if (existsSync(sentinel)) {
+			throw new Error(`${round}: a file of the previous release is still installed`);
+		}
+		if (!existsSync(join(installDir, ".dgpt-installer-managed"))) {
+			throw new Error(`${round}: the install directory lost its marker`);
+		}
+		const leftovers = readdirSync(installDir).filter((name) => name.startsWith(".dgpt-update-"));
+		if (leftovers.length > (process.platform === "win32" ? 1 : 0)) {
+			throw new Error(`${round}: the update left files behind: ${leftovers.join(", ")}`);
+		}
+		const strays = readdirSync(dirname(installDir)).filter((name) => name !== basename(installDir));
+		if (strays.length > 0) {
+			throw new Error(`${round}: the update left files next to the install directory: ${strays.join(", ")}`);
+		}
+	}
+}
+
+async function smokeUnix({ tempRoot, env, expected, server }) {
 	// Spaces exercise the quoting in the generated launcher.
 	const installDir = join(tempRoot, "install dir", "dgpt");
 	const binDir = join(tempRoot, "bin dir");
@@ -140,6 +200,9 @@ async function smokeUnix({ tempRoot, env, expected }) {
 	await run("sh", [join(repoRoot, "install.sh")], { env: installEnv });
 	await expectVersion(launcher, expected, options, "reinstall");
 	await expectVersion(link, expected, options, "symlinked binary after reinstall");
+
+	await smokeUpdate({ tempRoot, env: installEnv, expected, server, dgpt: launcher, installDir });
+	await expectVersion(link, expected, options, "symlinked binary after an update");
 }
 
 const powershellArgs = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"];
@@ -407,6 +470,8 @@ async function smokeWindows({ tempRoot, env, expected, server }) {
 	await installFromFile(installEnv);
 	await expectVersion(installed, expected, { env: installEnv, cwd: tempRoot }, "reinstall");
 
+	await smokeUpdate({ tempRoot, env: installEnv, expected, server, dgpt: installed, installDir });
+
 	// The advertised one-liner, in Windows PowerShell 5.1 and in PowerShell 7 when present.
 	const shells = ["powershell.exe"];
 	const pwsh = await runCommand("pwsh", [...powershellArgs, "-Command", "exit 0"]).catch(() => undefined);
@@ -437,7 +502,12 @@ async function main() {
 
 	const expected = readExpectedVersion();
 	const tempRoot = mkdtempSync(join(tmpdir(), "dgpt-installer-smoke-"));
-	const server = await startStaticServer(assetsDir, { "/install.ps1": join(repoRoot, "install.ps1") });
+	const releases = githubReleaseRoutes(assetsDir, expected);
+	const server = await startStaticServer(
+		assetsDir,
+		{ "/install.ps1": join(repoRoot, "install.ps1"), ...releases.files },
+		releases.redirects,
+	);
 
 	try {
 		const env = {
@@ -448,14 +518,14 @@ async function main() {
 			PI_CODING_AGENT_DIR: join(tempRoot, "agent"),
 			PI_OFFLINE: "1",
 		};
-		for (const name of ["DGPT_VERSION", "DGPT_INSTALL_DIR", "DGPT_BIN_DIR", "DGPT_REPO", "DGPT_ALLOW_MUSL"]) {
+		for (const name of ["DGPT_VERSION", "DGPT_INSTALL_DIR", "DGPT_BIN_DIR", "DGPT_REPO", "DGPT_GITHUB_BASE_URL", "DGPT_ALLOW_MUSL"]) {
 			delete env[name];
 		}
 
 		if (process.platform === "win32") {
 			await smokeWindows({ tempRoot, env, expected, server });
 		} else {
-			await smokeUnix({ tempRoot, env, expected });
+			await smokeUnix({ tempRoot, env, expected, server });
 		}
 
 		console.log(`Installer smoke test passed (dgpt ${expected}).`);

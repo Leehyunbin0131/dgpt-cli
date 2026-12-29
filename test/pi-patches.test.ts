@@ -12,6 +12,7 @@ const KEPT = [
 	/Pi developers|about pi, the coding agent/, // /bug really goes there
 	/Earendil|radius|Radius|extends your Pi/, // Radius and the announcements are not reachable
 	/set up from inside Pi|"Pi session"|Opting in stores/, // Radius again, and the first-run setup of pi itself
+	/MCP for the best experience within Pi/, // offered only after a Radius login
 	/[Mm]anaged Pi/, // pi's own installer
 	/OFFICIAL_APP_NAME|APP_NAME !== "pi"|source === "pi"|AI_AGENT = "pi"|piConfigName \|\| "pi"|"pi:image/, // logic
 	/SkillEntries\([\w.]+, "pi"\)|mode === "pi"/, // a skill layout
